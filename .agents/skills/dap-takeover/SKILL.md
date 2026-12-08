@@ -1,6 +1,6 @@
 ---
 name: dap-takeover
-description: 别人认领的 PR 超过 72 小时没有推送、需要从原分支接手时读
+description: "Use when 别人认领的 PR 超过 72 小时没有推送、需要从原分支接手时读时。".
 ---
 
 # dap-takeover

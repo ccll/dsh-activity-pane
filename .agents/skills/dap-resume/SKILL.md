@@ -1,6 +1,6 @@
 ---
 name: dap-resume
-description: 改断流恢复、回填、完成确认同步，或排查挂起后状态不更新时读
+description: "Use when 改断流恢复、回填、完成确认同步，或排查挂起后状态不更新时读时。".
 ---
 
 # dap-resume

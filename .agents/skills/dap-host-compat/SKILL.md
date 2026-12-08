@@ -1,11 +1,11 @@
 ---
 name: dap-host-compat
-description: 改动宿主侧或壳层相关代码、或宿主升级后行为变化时读：两代宿主差异与补丁点
+description: "Use when 改动宿主侧或壳层相关代码、或宿主升级后行为变化时读：两代宿主差异与补丁点时。".
 ---
 
 # dap-host-compat
 
-本技能管 DSH 两代宿主（0.2.0 / 0.2.2）的差异、兼容分支埋点与兼容文档更新时机。支持矩阵与回执在 `docs/compatibility.md`。
+本技能管 DSH 两代宿主（0.2.0 / 0.2.2）的差异、兼容分支埋点与兼容文档更新时机。支持矩阵与回执在 `docs/spec/areas/host-compat.md`。
 
 - 两代宿主：CI clean runner 为 `0.2.0-rc.2`（`.github/workflows/ci.yml` 的 `DSH_RUNTIME_PATH`），本机另有 0.2.2 代。
 - 判断代际用 `dsh --version`，不靠猜，也不把某代的显示格式写死到另一代。
@@ -20,5 +20,5 @@ description: 改动宿主侧或壳层相关代码、或宿主升级后行为变�
 - 定位锚点优先宿主语义属性（如 data-slot）加实测几何，不耦合宿主哈希类名或版本号。
 - 移动壳层槽位本体常 0 宽、控件可能在屏外：几何判定沿父链取首个非零宽并区分在屏与屏外。
 - 兼容分支只留在 `src/` 与 e2e 夹具里；每处补丁点在只减清单 host-shims.txt 记一行，移除补丁即删行。
-- 何时更新 `docs/compatibility.md`：支持代际增减、补丁点增减、CI 宿主版本变化、真机或运行回执。
+- 何时更新 `docs/spec/areas/host-compat.md`：支持代际增减、补丁点增减、CI 宿主版本变化、真机或运行回执。
 - 新增兼容分支必须有对应 e2e 或回执；没有就登记为未覆盖项，不留口头承诺。

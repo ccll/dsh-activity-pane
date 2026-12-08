@@ -1,6 +1,6 @@
 ---
 name: dap-e2e
-description: 要加或改浏览器 e2e spec、跑 e2e、或 e2e 失败需要定位时读
+description: "Use when 要加或改浏览器 e2e spec、跑 e2e、或 e2e 失败需要定位时读时。".
 ---
 
 # dap-e2e

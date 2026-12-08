@@ -1,6 +1,6 @@
 ---
 name: dap-unit-checks
-description: 要加或改 scripts/check.mjs 的单元与契约断言时读：分节与断言约定
+description: "Use when 要加或改 scripts/check.mjs 的单元与契约断言时读：分节与断言约定时。".
 ---
 
 # dap-unit-checks

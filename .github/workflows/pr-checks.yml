@@ -24,6 +24,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          case "$HEAD_REF" in dependabot/*|renovate/*) echo "宿主自动化分支豁免"; exit 0;; esac
           echo "$HEAD_REF" | grep -qE '^(claim|fix|feat|docs|perf|refactor)/[0-9]+-[a-z0-9-]+$|^chore/[a-z0-9-]+$' || {
             echo "分支名须为 <claim|fix|feat|docs|perf|refactor>/<issue>-<slug>，或 chore/<slug>（框架/CI 维护）：$HEAD_REF"; exit 1; }
 
@@ -34,7 +35,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          case "$HEAD_REF" in chore/*) echo "chore 分支（框架/CI 维护）豁免认领查重"; exit 0;; esac
+          case "$HEAD_REF" in chore/*|dependabot/*|renovate/*) echo "chore/宿主自动化分支豁免认领查重"; exit 0;; esac
           issue=$(printf '%s' "$PR_BODY" | grep -oE '(Fixes|Refs) #[0-9]+' | head -1 | grep -oE '[0-9]+')
           if [ -z "$issue" ]; then echo "正文未写 \`Fixes #<issue>\` 或 \`Refs #<issue>\`。"; exit 1; fi
           lower=$(gh pr list --state open --limit 100 --json number,body \
@@ -49,7 +50,9 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          case "$HEAD_REF" in chore/*) echo "chore 分支豁免 Flexes 链接检查"; exit 0;; esac
+          case "$HEAD_REF" in chore/*|dependabot/*|renovate/*) echo "chore/宿主自动化分支豁免 issue 链接检查"; exit 0;; esac
+          case "$PR_AUTHOR" in dependabot[bot]|renovate[bot]) echo "宿主自动化作者豁免 issue 链接检查"; exit 0;; esac
           printf '%s' "$PR_BODY" | grep -qE '^(Fixes|Refs) #[0-9]+' || printf '%s' "$PR_BODY" | grep -qE '\bNo issue\b' || {
             echo "PR 正文须含 \`Fixes #N\`、\`Refs #N\` 或 \`No issue\`。"; exit 1; }

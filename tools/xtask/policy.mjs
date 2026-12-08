@@ -90,6 +90,17 @@ function replayMessages(rep, base) {
 		return;
 	}
 	for (const commit of list) {
+		// host automation 作者（dependabot/renovate/[bot]）的提交不是作者写的，与 Merge/Revert 一样豁免。
+		const author = git(["log", "-1", "--format=%an%x00%ae", commit], { allowFail: true }) ?? "";
+		const [authorName, authorEmail] = author.trim().split("\u0000");
+		const botAuthor = [authorName, authorEmail].some((value) => {
+			const text = (value ?? "").toLowerCase();
+			return text.endsWith("[bot]") || text.includes("dependabot") || text.includes("renovate");
+		});
+		if (botAuthor) {
+			rep.skip(`policy/提交信息 ${commit.slice(0, 8)}`, `宿主自动化作者 ${authorName}（豁免）`);
+			continue;
+		}
 		const message = git(["log", "-1", "--format=%B", commit], { allowFail: true });
 		if (message === null) {
 			rep.fail(`policy/提交信息 ${commit.slice(0, 8)}`, "无法读取提交信息");

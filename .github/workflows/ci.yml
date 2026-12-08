@@ -24,7 +24,9 @@ env:
 
 jobs:
   pr-declarations:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    # 宿主自动化 PR（dependabot/renovate）的提交与标题不是作者写的，跳过声明行/标题语言检查；
+    # 其代码仍由 fast/agents/e2e lane 验证。
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && !contains(fromJSON('["dependabot[bot]","renovate[bot]"]'), github.event.pull_request.user.login) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

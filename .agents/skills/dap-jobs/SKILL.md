@@ -1,6 +1,6 @@
 ---
 name: dap-jobs
-description: 改后台任务订阅、任务子卡或「后台 ×N」徽标时读
+description: "Use when 改后台任务订阅、任务子卡或「后台 ×N」徽标时读时。".
 ---
 
 # dap-jobs

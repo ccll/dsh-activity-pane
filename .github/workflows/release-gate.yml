@@ -1,0 +1,46 @@
+# crafty release gate: verify the CI that already ran on the commit being released.
+# It never re-runs CI (a second copy of the gate drifts from the real one) and never publishes:
+# a human verifies the artifacts and publishes the draft release (references/40-collab-github.md §7).
+name: Release gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (it must exist on the commit being released)"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Resolve the commit the tag points at
+        id: resolve
+        run: |
+          sha=$(git rev-list -n 1 "${{ inputs.tag }}")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "### Release gate" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tag \`${{ inputs.tag }}\` resolves to \`$sha\`." >> "$GITHUB_STEP_SUMMARY"
+      - name: The ci workflow passed on that commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=completed" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
+          if [ "$runs" -eq 0 ]; then
+            echo "::error title=release gate::no successful ci run for $SHA. Run CI on that commit before releasing."
+            exit 1
+          fi
+          echo "ci passed on $SHA ($runs successful run(s))." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remind the human step
+        run: |
+          echo "A human verifies every artifact and checksum, then publishes the draft release." >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 ---
 name: dap-performance
-description: 改渲染、折叠、派生或时钟路径，或要做性能 A/B 与预算判定时读
+description: "Use when 改渲染、折叠、派生或时钟路径，或要做性能 A/B 与预算判定时读时。".
 ---
 
 # dap-performance

@@ -1,0 +1,900 @@
+{
+  "_note": "crafty project config。由 /crafty 在 re-run 时读取，也被 `tools/crafty/` 的 `crafty check` 读取。是数据不是漂移契约：命令必须真实存在（manifest 或 CI）。",
+  "agent_runtime": {
+    "_note": "actions 是默认运行时。runner/image/secret 是 owner 事实：本仓库在 GitHub 且当前没有自托管 runner，agent.yml 的 runs-on 与镜像引用以 OWNER ACTION 标记生成；补齐后重跑 /crafty refresh 转正。provider/model 取本机 DSH web profile 的默认模型（RTX-6000D / deepseek-v4.1-flash-1m）。",
+    "command": ".crafty-base/tools/crafty/target/debug/crafty runtime pi",
+    "image": "OWNER ACTION: 由 templates/agent-image 独立项目构建的镜像引用",
+    "max_minutes": 30,
+    "max_rounds": 2,
+    "mode": "actions",
+    "model": "deepseek-v4.1-flash-1m",
+    "provider": "RTX-6000D",
+    "roles": [
+      "planner",
+      "reviewer",
+      "implementer",
+      "verifier",
+      "integrator"
+    ],
+    "runner": "OWNER ACTION: 自托管 runner 标签（镜像内需有 pi/tea 与 provider 客户端）",
+    "secrets": [
+      "CRAFTY_AGENT_API_KEY"
+    ],
+    "setup": "cargo --version",
+    "tea_setup": "eval \"$(cargo run --quiet --manifest-path tools/crafty/Cargo.toml -- tea-setup)\""
+  },
+  "assets": {
+    "attribution": "ATTRIBUTION.md",
+    "dirs": [
+      "assets/"
+    ],
+    "ignore": []
+  },
+  "caps": {
+    "agents": 9000,
+    "catalog": 2500,
+    "skill": 5000,
+    "skill_max": 16000,
+    "task_load": 16000
+  },
+  "checks": {
+    "agents": "cargo run --quiet --manifest-path tools/crafty/Cargo.toml -- check",
+    "audit": "",
+    "commit": "cargo run --quiet --manifest-path tools/crafty/Cargo.toml -- check commit",
+    "e2e": "node tools/xtask.mjs e2e",
+    "evidence": "node tools/xtask.mjs e2e",
+    "fast": "node tools/xtask.mjs ci --fast",
+    "full": "node tools/xtask.mjs ci",
+    "require_wired": "warn",
+    "worktree": "cargo run --quiet --manifest-path tools/crafty/Cargo.toml -- worktree check --hook"
+  },
+  "coverage": {
+    "surfaces_command": "",
+    "surfaces_ledger": ""
+  },
+  "docs": {
+    "_note": "索引与质量检查读这些位置；已有框架在此记录自己的路径。",
+    "coverage": "docs/spec/coverage.md",
+    "decisions": "docs/spec/decisions",
+    "quality": "docs/spec/quality.md",
+    "reference_index": "docs/reference/README.md",
+    "reference_tree": "docs/reference",
+    "runtime_paths": [],
+    "spec_index": "docs/spec/README.md",
+    "spec_tree": "docs/spec"
+  },
+  "domain": "web-app",
+  "domains": [
+    {
+      "cross_domain_adopted": [
+        "XD-04",
+        "XD-06",
+        "XD-07"
+      ],
+      "cross_domain_skipped": [
+        {
+          "id": "XD-01",
+          "reason": "不提供用户数据导出/恢复；ack 游标不是用户可移植数据"
+        },
+        {
+          "id": "XD-02",
+          "reason": "不存个人数据；无删除/保留窗口承诺"
+        },
+        {
+          "id": "XD-03",
+          "reason": "无 feature flag 机制，改动以版本发布回滚"
+        },
+        {
+          "id": "XD-05",
+          "reason": "窗格不展示错误堆栈；错误文案由评审检查（judgment）"
+        }
+      ],
+      "name": "web-app",
+      "rules_adopted": [
+        "WEB-01",
+        "WEB-07",
+        "WEB-08"
+      ],
+      "rules_skipped": [
+        {
+          "id": "WEB-02",
+          "reason": "无组件库；窗格是单文件 DOM 渲染"
+        },
+        {
+          "id": "WEB-03",
+          "reason": "样式内联在 client.mjs，无 stylelint 与 token 文件"
+        },
+        {
+          "id": "WEB-04",
+          "reason": "非 TypeScript 项目"
+        },
+        {
+          "id": "WEB-05",
+          "reason": "无 API 客户端层；只消费壳层原生服务"
+        },
+        {
+          "id": "WEB-06",
+          "reason": "无路由树与 axe 工具；键盘/aria 行为由 e2e 与 unit 覆盖"
+        },
+        {
+          "id": "WEB-09",
+          "reason": "无生成的 API 类型"
+        }
+      ]
+    }
+  ],
+  "entrypoints": {
+    "install": "pnpm install --frozen-lockfile",
+    "run": "dsh web"
+  },
+  "framework_skills": [
+    "dap-architecture",
+    "dap-testing",
+    "dap-ship-change",
+    "dap-file-pr",
+    "dap-babysit-pr",
+    "dap-repro-first",
+    "dap-harden",
+    "dap-ledger",
+    "dap-contract-change",
+    "dap-evidence",
+    "dap-release",
+    "dap-framework-audit",
+    "dap-skill-author",
+    "dap-docs",
+    "dap-decision",
+    "dap-coordinate",
+    "dap-dependency-and-assets",
+    "dap-data-safety",
+    "dap-work-units",
+    "dap-change-record",
+    "planner",
+    "reviewer",
+    "implementer",
+    "verifier",
+    "integrator",
+    "researcher"
+  ],
+  "frameworks": [
+    {
+      "decision": "ADR-0001",
+      "mode": "upgrade",
+      "name": "SolidCraft 风格手写工作流（AGENTS.md 路由 + .agents/skills/dap-* + tools/xtask 门禁 + .githooks + 认领协议）",
+      "retired": false
+    }
+  ],
+  "generated_paths": [],
+  "generation": {
+    "artifacts": {
+      ".agents/skills/README.md": {
+        "sha256": "8cd2dd4e477f7778cda220114a89faf4a823d461bff85f5d360c0a4d407d296d"
+      },
+      ".agents/skills/dap-acceptance/SKILL.md": {
+        "sha256": "e27fdfdbb2e11be052dd87a51255ba7ca5c0fda657d3e071938f0a216f10b248"
+      },
+      ".agents/skills/dap-architecture/SKILL.md": {
+        "sha256": "51a88423a9aec47909b8e47247c9be752d98bf0cfc180b780e1ba84664f44377"
+      },
+      ".agents/skills/dap-babysit-pr/SKILL.md": {
+        "sha256": "a8bfb4b32ab8cc9d1bb8b6887b3deb0c648bfa2fb41b52aa8397a3d3a34fedf8"
+      },
+      ".agents/skills/dap-change-record/SKILL.md": {
+        "sha256": "2d9f96b28718e9e015e3e59e76044264ec05ad6616f43c080086dfce03f75cf6"
+      },
+      ".agents/skills/dap-ci-watch/SKILL.md": {
+        "sha256": "5d07efad11c5d034c5ec2fdf7ef5296f1293368d8936651233adde33a8526cd3"
+      },
+      ".agents/skills/dap-client-bundle/SKILL.md": {
+        "sha256": "e06383de24e58e74ea0bde603232bf35d142531ed59f4539991aead432623b61"
+      },
+      ".agents/skills/dap-contract-change/SKILL.md": {
+        "sha256": "b2ae2ff54a0552aa39a9822f81642f82bc233681a4994b99789a3a97c0a515f7"
+      },
+      ".agents/skills/dap-contributing/SKILL.md": {
+        "sha256": "605434207eef3ae9feb51f8ab3851275c9b52989202ef364fc15fd5949796957"
+      },
+      ".agents/skills/dap-coordinate/SKILL.md": {
+        "sha256": "21a680a33ca713dd51359e5461d3c0e2d664eec5f019a874456163a28fe01dc3"
+      },
+      ".agents/skills/dap-data-safety/SKILL.md": {
+        "sha256": "2fa7d5b8862689ca723335cacc35e346fad2b5205221acd0beb01225d3326dab"
+      },
+      ".agents/skills/dap-decision/SKILL.md": {
+        "sha256": "df78378e2d0bf385ae30ddf0179c9d8dfff6d44ff526f8e016841bf5ad27ab98"
+      },
+      ".agents/skills/dap-dependency-and-assets/SKILL.md": {
+        "sha256": "8abe84c97db70dcab0da4233f63018e64616a44f820c9fc7ddb21624f637a2a6"
+      },
+      ".agents/skills/dap-docs/SKILL.md": {
+        "sha256": "fb79a791b867ead2ca858b51768ed9c644c7aa77b2f313505f92da90c4d49c33"
+      },
+      ".agents/skills/dap-e2e/SKILL.md": {
+        "sha256": "1a8d4cb9f3a81fabd67673dcb5e216d88102a6ed29e2f7a3dc8f5853bb7f402b"
+      },
+      ".agents/skills/dap-evidence/SKILL.md": {
+        "sha256": "be37d1e2a7c900a55e14bd25b310d2ad9612729d687f1864443af5cad57aed0f"
+      },
+      ".agents/skills/dap-file-pr/SKILL.md": {
+        "sha256": "5a715a972f188f53fa2bf34312b87f2defcc55f6d84f0d0fc0b9be3c6f0bcc6f"
+      },
+      ".agents/skills/dap-framework-audit/SKILL.md": {
+        "sha256": "238c4df1cfbaa1bda7418ae67e0ca3517e453130f6d45ed2454945cba5f2f5e4"
+      },
+      ".agents/skills/dap-full-stop/SKILL.md": {
+        "sha256": "1269a2bce6d4a1b936f730c948b63614cd481051a1ab8da3b3692f8b5d63cc79"
+      },
+      ".agents/skills/dap-harden/SKILL.md": {
+        "sha256": "298eb387e5dafe7e8a2f3a33298d5fd9bcc031fe7566ac950388a9259bb3c80a"
+      },
+      ".agents/skills/dap-host-compat/SKILL.md": {
+        "sha256": "690c639ce41cf163b415c6bf5ada39073627874cf59922a89dcdce16512888c1"
+      },
+      ".agents/skills/dap-jobs/SKILL.md": {
+        "sha256": "e87c963723119f5caefbc0dc4e6baeec91b5dd4f66c1d82acc3b85a5ea38e1db"
+      },
+      ".agents/skills/dap-ledger/SKILL.md": {
+        "sha256": "309ac785e9ffe2fdea4b00ba2360711a5aa51c811df463122c409cb8197fcf9b"
+      },
+      ".agents/skills/dap-npm-release/SKILL.md": {
+        "sha256": "5e526a96fd2310531c100d13aa478ff5ac91662fc5dcccb17318286cf7d7f4d0"
+      },
+      ".agents/skills/dap-performance/SKILL.md": {
+        "sha256": "e7e049ba002c34339a4eb79e9b1e7c1af73da5bd8ce0348c75c3c4e4cd0408d7"
+      },
+      ".agents/skills/dap-pr-format/SKILL.md": {
+        "sha256": "a7806b9b54a222bb077ac14ea57831e7dba10886c4d9422ee05ed8d40cf044e4"
+      },
+      ".agents/skills/dap-release/SKILL.md": {
+        "sha256": "20d36878065e719e952111825fa17530d5ea30c58e6283edd7d92b0a1fd26f19"
+      },
+      ".agents/skills/dap-repro-first/SKILL.md": {
+        "sha256": "17e34f2197b345de12e6be4b37c91871d360be4c46d304d24d06d3af2d140db4"
+      },
+      ".agents/skills/dap-resume/SKILL.md": {
+        "sha256": "f9cdea70d55c21f755b6e69c89eecb05386f8a2f8b02ae2fd91ffee82bea3de5"
+      },
+      ".agents/skills/dap-ship-change/SKILL.md": {
+        "sha256": "5c664585d3354d797434a1e0d10a48e218b680285b8711693b00b478e2db78be"
+      },
+      ".agents/skills/dap-skill-author/SKILL.md": {
+        "sha256": "3bdf1bb5393882bc7402c44bf286e33e0ff2176197490c8e68de1e923980c2b4"
+      },
+      ".agents/skills/dap-takeover/SKILL.md": {
+        "sha256": "ba0009b05e90a558a34294d0c2ffd9ae91a42b850da1b177f7a070a63e5d9b9c"
+      },
+      ".agents/skills/dap-testing/SKILL.md": {
+        "sha256": "02136a7a1d802a7c18e114cd2b26aa86aa6410d198c405e218b31ebc421c94fb"
+      },
+      ".agents/skills/dap-tests/SKILL.md": {
+        "sha256": "48f9e040b6ceec7287a76c7e1fff039daf353c27a310a80acf9562f16b5f7e50"
+      },
+      ".agents/skills/dap-ui/SKILL.md": {
+        "sha256": "6c51fd209db537d8ccb245e592ad0a1cb6db1cb1cf05de34aef72bf13a1f579d"
+      },
+      ".agents/skills/dap-unit-checks/SKILL.md": {
+        "sha256": "7aafc56dbbfe283ab3406cb87e910bd4cf4c3630e38d96011c8ace4fefa90fc4"
+      },
+      ".agents/skills/dap-work-units/SKILL.md": {
+        "sha256": "4b5f6b83d73589a77a3d169474334809e6dd039f184543a2228cb5fccd3c42a7"
+      },
+      ".agents/skills/implementer/SKILL.md": {
+        "sha256": "3cac6bb6955dbf0673a2872f2b8f519278c0f4fac447c64e73396c4b041362f7"
+      },
+      ".agents/skills/integrator/SKILL.md": {
+        "sha256": "9c89a13378c24341dc826962f95fe335cf8b878ba9ef454441726381dd5cfda0"
+      },
+      ".agents/skills/planner/SKILL.md": {
+        "sha256": "82056a0ff18283a1c12a42a331fa85d042f99e643e9df642f6f71f5b7502deb9"
+      },
+      ".agents/skills/researcher/SKILL.md": {
+        "sha256": "612a13b1ee3cb38b3414b8ba8e8e44c2d2438d3d11c26f6d3b899a74a764404f"
+      },
+      ".agents/skills/reviewer/SKILL.md": {
+        "sha256": "0dcc467f0b94c1347cc8c536d5f3814f444f4f27b5bd48afe3d5a525c1403729"
+      },
+      ".agents/skills/verifier/SKILL.md": {
+        "sha256": "e4b4ecc0a9cde7c79a8631076c732c938b04f269f66ebb525b873b8efe93711d"
+      },
+      ".githooks/pre-commit": {
+        "sha256": "a6bef57c31488e1d4a4031a807fbca954aa09df031a1dd1df5bda04232c23edd"
+      },
+      ".github/CODEOWNERS": {
+        "sha256": "5b188fac26728eb5fc9f060dca7d20523e3dd2267fbba5e5574e7265e47e071a"
+      },
+      ".github/ISSUE_TEMPLATE/bug.yml": {
+        "sha256": "f0fa25983c6e2a34512c731f279aa7bf16833aa9373cadf6d695f456d2b2c5d4"
+      },
+      ".github/ISSUE_TEMPLATE/config.yml": {
+        "sha256": "7f6478a1c8848827480805bf1f635854c6a3ba3fffd96988de8525d33f3d9e93"
+      },
+      ".github/ISSUE_TEMPLATE/feature.yml": {
+        "sha256": "9a093c643b1d08b327ee87e69f0310e90946cc6c1193fbf7035fb8a7b3175463"
+      },
+      ".github/PULL_REQUEST_TEMPLATE.md": {
+        "sha256": "aa13682719242035babca207958978a5609bf533c0f58684878f0983fedea3f3"
+      },
+      ".github/dependabot.yml": {
+        "sha256": "f514d900932eed2f827e77e27fc13c0c21d54a9e05f1ba58a6727d26f454869c"
+      },
+      ".github/release-notes.md": {
+        "sha256": "923db3aad4c7d821fc65e177700d97bd326dd554649802c881f2d1574e36225a"
+      },
+      ".github/workflows/agent.yml": {
+        "sha256": "01b3bbd3b5f0a29672715c4c6c1706deda3d8d2b118a7e81e9350f3f6ba17bd2"
+      },
+      ".github/workflows/ci.yml": {
+        "sha256": "f8193fbe8f0537f2cd7ad4378a0d15e7a738617bfcffc45b6c26aaef59dc4684"
+      },
+      ".github/workflows/gate.yml": {
+        "sha256": "04a725dfc3ed98da0e0d172441c5d0cd54528e9f5614b4b35fa28ebbb3ea5df8"
+      },
+      ".github/workflows/npm-publish.yml": {
+        "sha256": "00ebe1a0d8a11522efb0230989c4bddad1d055519084c540f5bfe8bfd998c2f4"
+      },
+      ".github/workflows/pr-checks.yml": {
+        "sha256": "4024c5e335a10f124149d752ffb12f81801e7455daf8b7a7b45967ffb88ab8e6"
+      },
+      ".github/workflows/release-gate.yml": {
+        "sha256": "6d919868ce3ec33de998e002f5cea555e557af4b78fa4b49e18676cacf6c94dc"
+      },
+      ".github/workflows/release.yml": {
+        "sha256": "733b2addeee90a898f72cad622ccb23949d9a91fe75e93c8a62a994e73b11859"
+      },
+      "AGENTS.md": {
+        "managed_sha256": "4c29504d90211f0ac185c9f432fe74780175e5d3d23b9456943c8a196f77ede2",
+        "sha256": "7bd101ff90e38b40e2e4a1be010bad8ff01ba172271ca48f13f974fb6839f073"
+      },
+      "CLAUDE.md": {
+        "sha256": "1eb85403b1924ea95e7a44f874fb43b1f0c8f2c7b04400440db631dfd4ca2c4e"
+      },
+      "tools/crafty/Cargo.toml": {
+        "sha256": "e5ed06d967040be0df6e435e5be751d827889f8fb8dbda5791f1a6ccf5bf4f70"
+      }
+    },
+    "contract": "113f9ed1e73b4ec2eb71dadef4ff5c7bfa4cdbaca13c8cfa05725e0205a9bb3a",
+    "skill_version": "3.5.0",
+    "written": "2026-12-08T22:07:28+08:00"
+  },
+  "global": {},
+  "hierarchy": {
+    "model": "strict"
+  },
+  "hosting": {
+    "_note": "kind 是 github 或 gitea。gate_labels.full_ci 是解锁 heavy/e2e 车道的维护者标签：GitHub 用 approved-for-ci。",
+    "default_branch": "main",
+    "gate_labels": {
+      "full_ci": "approved-for-ci",
+      "ready": "stage:merge-pending"
+    },
+    "kind": "github",
+    "url": "https://github.com/ccll/dsh-activity-pane"
+  },
+  "language": {
+    "business": "zh",
+    "normative": "en"
+  },
+  "languages": [
+    {
+      "name": "javascript",
+      "pins": "package.json#packageManager",
+      "rules_adopted": [
+        "TS-07",
+        "TS-08"
+      ],
+      "rules_skipped": [
+        {
+          "id": "TS-01",
+          "reason": "项目是纯 JavaScript ESM，无 tsc/TS 工具链"
+        },
+        {
+          "id": "TS-02",
+          "reason": "无 eslint type-aware lint；promise 规约由 unit 断言与评审覆盖"
+        },
+        {
+          "id": "TS-03",
+          "reason": "无统一 HTTP 客户端层；客户端只读消费壳层服务，不做 fetch 封装"
+        },
+        {
+          "id": "TS-04",
+          "reason": "无 SSR/服务端渲染客户端代码"
+        },
+        {
+          "id": "TS-05",
+          "reason": "只有宿主侧 storageDomain 记录用 zod 解析；边界解析由 scripts/check.mjs 的契约断言覆盖"
+        },
+        {
+          "id": "TS-06",
+          "reason": "无 eslint；eval/innerHTML 静态扫描留作 harden 候选（当前代码不使用）"
+        }
+      ]
+    }
+  ],
+  "ledgers": {
+    "expiry_days": 14,
+    "known_failing": "",
+    "quarantined": ""
+  },
+  "load_sets": [
+    {
+      "skills": [
+        "dap-contributing",
+        "dap-architecture"
+      ],
+      "specs": [
+        "docs/spec/README.md",
+        "docs/spec/architecture.md"
+      ],
+      "task": "第一次为本仓库改代码或开 PR"
+    },
+    {
+      "skills": [
+        "dap-architecture"
+      ],
+      "specs": [
+        "docs/spec/architecture.md"
+      ],
+      "task": "放置一次改动或新增模块"
+    },
+    {
+      "skills": [
+        "dap-testing"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "写或改测试、判定什么算证明"
+    },
+    {
+      "skills": [
+        "dap-ship-change"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "把一个改动作到合并决策"
+    },
+    {
+      "skills": [
+        "dap-file-pr",
+        "dap-pr-format"
+      ],
+      "specs": [],
+      "task": "开或更新 PR"
+    },
+    {
+      "skills": [
+        "dap-babysit-pr",
+        "dap-ci-watch"
+      ],
+      "task": "盯 CI、评审与冲突"
+    },
+    {
+      "skills": [
+        "dap-repro-first"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "复现用户报告的缺陷"
+    },
+    {
+      "skills": [
+        "dap-harden"
+      ],
+      "specs": [
+        "docs/spec/quality.md",
+        "docs/spec/coverage.md"
+      ],
+      "task": "新增或升级一条检查"
+    },
+    {
+      "skills": [
+        "dap-ledger",
+        "dap-tests"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "维护只减清单与基线"
+    },
+    {
+      "skills": [
+        "dap-contract-change",
+        "dap-data-safety"
+      ],
+      "specs": [
+        "docs/spec/areas/host-persistence.md"
+      ],
+      "task": "改存储、协议或公开契约"
+    },
+    {
+      "skills": [
+        "dap-evidence",
+        "dap-acceptance"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "需要可见或可测量的证据"
+    },
+    {
+      "skills": [
+        "dap-release",
+        "dap-npm-release"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "发版与 npm 发布"
+    },
+    {
+      "skills": [
+        "dap-framework-audit"
+      ],
+      "specs": [
+        "docs/spec/README.md",
+        "docs/spec/coverage.md"
+      ],
+      "task": "框架体检"
+    },
+    {
+      "skills": [
+        "dap-skill-author"
+      ],
+      "specs": [
+        "docs/spec/README.md"
+      ],
+      "task": "把重复工作沉淀为技能"
+    },
+    {
+      "skills": [
+        "dap-docs"
+      ],
+      "specs": [
+        "docs/spec/README.md"
+      ],
+      "task": "写或改文档"
+    },
+    {
+      "skills": [
+        "dap-decision"
+      ],
+      "specs": [
+        "docs/spec/decisions/README.md"
+      ],
+      "task": "记录一个决策"
+    },
+    {
+      "skills": [
+        "dap-coordinate"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "把工作拆给多个 agent"
+    },
+    {
+      "skills": [
+        "dap-dependency-and-assets"
+      ],
+      "specs": [
+        "docs/spec/principles.md"
+      ],
+      "task": "新增依赖、资产或摘编代码"
+    },
+    {
+      "skills": [
+        "dap-work-units"
+      ],
+      "task": "交付 100+ 单元的大分解"
+    },
+    {
+      "skills": [
+        "dap-change-record"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "记录生产或宿主变更"
+    },
+    {
+      "skills": [
+        "dap-host-compat"
+      ],
+      "specs": [
+        "docs/spec/areas/host-compat.md"
+      ],
+      "task": "改宿主兼容或壳层适配"
+    },
+    {
+      "skills": [
+        "dap-client-bundle"
+      ],
+      "specs": [
+        "docs/spec/areas/client-bundle.md"
+      ],
+      "task": "改客户端源码并重建 bundle"
+    },
+    {
+      "skills": [
+        "dap-e2e"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "加或改 e2e spec"
+    },
+    {
+      "skills": [
+        "dap-unit-checks"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "加或改 scripts/check.mjs 断言"
+    },
+    {
+      "skills": [
+        "dap-ui"
+      ],
+      "specs": [
+        "docs/spec/areas/ui.md",
+        "docs/spec/quality.md"
+      ],
+      "task": "改布局、档位、抽屉或样式"
+    },
+    {
+      "skills": [
+        "dap-performance"
+      ],
+      "specs": [
+        "docs/spec/quality.md"
+      ],
+      "task": "改渲染、折叠、派生或时钟"
+    },
+    {
+      "skills": [
+        "dap-resume"
+      ],
+      "specs": [
+        "docs/spec/areas/resume.md"
+      ],
+      "task": "改断流恢复、回填或完成同步"
+    },
+    {
+      "skills": [
+        "dap-jobs"
+      ],
+      "specs": [
+        "docs/spec/areas/jobs-roster.md"
+      ],
+      "task": "改后台任务订阅与徽标"
+    },
+    {
+      "skills": [
+        "dap-full-stop",
+        "dap-ship-change"
+      ],
+      "specs": [],
+      "task": "收口一个 PR"
+    },
+    {
+      "skills": [
+        "dap-takeover"
+      ],
+      "task": "接管停滞的 PR"
+    },
+    {
+      "skills": [
+        "planner"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "planner 写计划评论"
+    },
+    {
+      "skills": [
+        "reviewer"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "reviewer 评审计划或代码"
+    },
+    {
+      "skills": [
+        "implementer"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "implementer 实现已批准计划"
+    },
+    {
+      "skills": [
+        "verifier"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "verifier 独立验证 PR head"
+    },
+    {
+      "skills": [
+        "integrator"
+      ],
+      "specs": [
+        "docs/spec/workflow.md"
+      ],
+      "task": "integrator 汇总集成证据"
+    },
+    {
+      "skills": [
+        "researcher"
+      ],
+      "task": "researcher 只读调研"
+    }
+  ],
+  "mode": "upgrade",
+  "name": "dsh-activity-pane",
+  "planned_paths": [],
+  "pr_rules": {
+    "guards": [
+      {
+        "changed": [
+          "src/client.mjs",
+          ".dsh-plugin/client.js"
+        ],
+        "line": "视觉影响:",
+        "values": []
+      }
+    ],
+    "required": [
+      "Changes a default:"
+    ]
+  },
+  "records": {
+    "changes": "",
+    "receipts": "docs/reference/receipts"
+  },
+  "risk": {
+    "auto_merge": {
+      "allow_risk": [
+        "low"
+      ],
+      "enabled": false,
+      "human_approval_label": "owner-approved",
+      "label": "auto-merge",
+      "require_checks": [
+        "ci"
+      ],
+      "require_review": true,
+      "require_spec": true,
+      "review_check": "review"
+    },
+    "gate_paths": [
+      ".github/",
+      ".agents/skills/",
+      "tools/",
+      "docs/spec/",
+      ".crafty.json",
+      "e2e/",
+      "scripts/",
+      "tools/ratchet/"
+    ],
+    "high_paths": [
+      "src/host.mjs",
+      "src/core.mjs",
+      ".dsh-plugin/",
+      "package.json",
+      "pnpm-lock.yaml",
+      "cordis.patch.yml"
+    ]
+  },
+  "skill_exceptions": [],
+  "slug": "dap",
+  "toolchains": {
+    "node": "package.json#packageManager"
+  },
+  "traceability": {
+    "enforce": "warn"
+  },
+  "upgrades": {
+    "decisions": [
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "同一家族的 SolidCraft 风格手写框架整体收敛到 crafty 契约；旧 AGENTS 规则、技能、docs 与门禁按 parity 表迁入，产品代码零改动（ADR-0001）。",
+        "item": "治理模式：升级为 crafty 框架（mode upgrade）",
+        "revisit": "never"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "提交标题改为 Conventional Commits（英文 type/scope + 中文摘要），PR 标题 <area>: 中文结果，正文使用 crafty 声明行；空提交 claim: #N 取消，认领改为先开 draft PR；三段提交正文与分支命名保留（Gate change，属主批准）。",
+        "item": "提交与 PR 契约收敛",
+        "revisit": "never"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "主检出不作者；改动在 linked worktree 完成，pre-commit 由 crafty worktree 守卫强制（worktree.enabled=true）。",
+        "item": "checkout 隔离：linked worktree 作者性改动",
+        "revisit": "never"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "保留项目硬规则「agent 永不合并、合并由属主执行」：risk.auto_merge.enabled=false，gate 只留 crafty:merge-request 问题，属主手动合并；2.0 stage 机与 gate.yml 仍启用。",
+        "item": "2.0 merge 策略：auto_merge 关闭、属主手动合并",
+        "revisit": "属主决定启用 auto_merge 时"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "GitHub 仓库当前 0 个自托管 runner、0 个 secret；agent.yml 以 OWNER ACTION 标记生成并建议在补齐前 gh workflow disable；provider/model 取本机 DSH 配置 RTX-6000D / deepseek-v4.1-flash-1m；CRAFTY_AGENT_API_KEY 由属主写入仓库 secret。",
+        "item": "agent 运行时事实：runner/image/secret 为 owner action",
+        "revisit": "属主补齐 runner 与 secret 后重跑 /crafty refresh"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "architecture/glossary/roadmap/compatibility/design 拆入 docs/spec 与 docs/reference；C-* 决策、RFC、AgentMap worklog 原样归档到 docs/reference/archive/ 并留 provenance 索引；T-193 回执转换为 crafty receipt 形态。",
+        "item": "docs 完整迁移 + 历史归档",
+        "revisit": "never"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "xtask skills 的 AGENTS/技能上限改为从 .crafty.json caps 读取（字符口径，对齐 crafty 9000/5000/16000）；新增 node tools/xtask.mjs licences 许可证门（pnpm licenses list --json，拒绝 GPL/AGPL/SSPL 等 copyleft）补上九类 always-mechanise 缺口；RFC 索引检查随 RFC 归档退役。均为 Gate change，属主批准。",
+        "item": "门禁口径调整：caps 与许可证门",
+        "revisit": "never"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "AGENTS 原「禁止 AC-/R- 需求锚点」收敛为「禁止 AgentMap 遗留 R-NN-NNN / AC-NN」；product.md 使用四位 R-NNNN，并在 ROADMAP 引用以满足 traceability（enforce=warn）。",
+        "item": "需求编号口径：允许 R-NNNN，继续禁止 AgentMap 遗留锚点",
+        "revisit": "never"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "2.0 契约文件 docs/spec/workflow.md 为 11953 字符（框架文件，不可裁剪）；角色/协调/变更记录任务必须完整读它，最小可容纳值为 16000，按 crafty 规则记录原因而不是拆掉规则或删除契约。",
+        "item": "caps.task_load 12000 → 16000",
+        "revisit": "workflow.md 变短或角色任务拆分时"
+      },
+      {
+        "choice": "added",
+        "date": "2026-12-08",
+        "detail": "属主手动合并沿用 `gh pr merge --squash --match-head-commit`；crafty 默认一 PR 一 merge commit 的 auto_merge 关闭，因此该偏差只影响手工合并历史，不启用确定性自动合并。",
+        "item": "merge 样式保留 squash",
+        "revisit": "启用 auto_merge 时"
+      }
+    ]
+  },
+  "version": 1,
+  "workflow": {
+    "enabled": true,
+    "hold_labels": true,
+    "owners": [
+      "ccll"
+    ],
+    "provisioned": false,
+    "required_checks": [
+      "ci"
+    ],
+    "roles": [
+      "planner",
+      "reviewer",
+      "implementer",
+      "verifier",
+      "integrator"
+    ]
+  },
+  "worktree": {
+    "enabled": true,
+    "root": ""
+  }
+}

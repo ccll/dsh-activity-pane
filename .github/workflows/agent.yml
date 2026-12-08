@@ -1,0 +1,258 @@
+name: agent
+
+# 2.0 default one-shot agent adapter. Fill {{AGENT_*}} placeholders from
+# .crafty.json agent_runtime; do not point them at the crafty repository.
+#
+# The agent only comments and plans labels. `crafty workflow pr --online --advance --apply`
+# remains the sole writer of stage:merge-pending and integration.
+#
+# Phase 2 triggers: owner/member `/agent <role> [phase]`, a trusted label
+# `stage:planned` (reviewer phase=plan), and a non-draft same-repo PR
+# (verifier + reviewer phase=code). Bot-written events do not start runs: the
+# next stage must be dispatched explicitly by the owner/orchestrator
+# (`workflow_dispatch`); the generated workflow does not auto-dispatch. Automatic
+# runs are dry-run unless the repository variable CRAFTY_AGENT_APPLY=true.
+# `workflow_dispatch` can apply immediately.
+#
+# Do not interpolate a model secret name from a template: list the project's
+# secrets on the run step. Fork PRs never receive secrets in this workflow.
+#
+# Every job writes with the built-in `github.token`; there are no per-role bot
+# tokens. `pull_request_target` runs this file from the default branch, so a
+# same-repo PR cannot edit the workflow. The prepare job reads the trusted base
+# `.crafty.json`; only the agent job checks out the PR head.
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        description: "planner | reviewer | implementer | verifier | integrator | researcher"
+        required: true
+        type: string
+      phase:
+        description: "plan | code; required only for reviewer"
+        required: false
+        default: ""
+        type: string
+      target:
+        description: "owner/repo#12 or an issue/PR URL"
+        required: true
+        type: string
+      dry_run:
+        description: "true prints the plan; false writes the comment and labels"
+        required: true
+        default: true
+        type: boolean
+  issues:
+    types: [labeled]
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: "agent-${{ github.event.issue.number || github.event.pull_request.number || inputs.target }}"
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: "OWNER ACTION: self-hosted runner label with the pi/tea agent image"
+    env:
+      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 5
+    outputs:
+      roles: ${{ steps.plan.outputs.roles }}
+      target: ${{ steps.plan.outputs.target }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: .crafty-base
+      - name: Build the trusted crate toolkit (locked)
+        run: |
+          # Trust boundary (ADR §5): cargo discovers `.cargo/config.toml` from the cwd upward, so the
+          # build runs from the runner temp dir (outside the PR checkout) with `--manifest-path`
+          # pointing into the trusted base: a PR checkout's config is never discovered (a `cd
+          # .crafty-base` is not enough because the base checkout is nested inside the PR tree).
+          # Injectable cargo env is cleared; the artifact stays under the trusted tree's `target/`.
+          temp="${RUNNER_TEMP:-$(mktemp -d)}"
+          base="$PWD/.crafty-base"
+          (cd "$temp" && env \
+            -u RUSTFLAGS -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER \
+            -u CARGO_BUILD_RUSTFLAGS -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_ENCODED_RUSTFLAGS \
+            -u CARGO_TARGET_DIR \
+            cargo build --locked --manifest-path "$base/tools/crafty/Cargo.toml")
+          # Smoke-check the trusted binary without `crafty version`: that command needs the skill's
+          # SKILL.md metadata.version, which a generated project does not ship.
+          .crafty-base/tools/crafty/target/debug/crafty --help >/dev/null
+          echo "trusted crate toolkit ready (skill $(jq -r '.generation.skill_version // "?"' .crafty-base/.crafty.json))"
+      - name: Decide the one-shot roles
+        id: plan
+        env:
+          EVENT_JSON: ${{ toJSON(github.event) }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          HOST_KIND: github
+          MANUAL_ROLE: ${{ inputs.role }}
+          MANUAL_PHASE: ${{ inputs.phase }}
+          MANUAL_TARGET: ${{ inputs.target }}
+          MANUAL_DRY: ${{ inputs.dry_run }}
+          AUTO_APPLY: ${{ vars.CRAFTY_AGENT_APPLY }}
+        run: |
+          .crafty-base/tools/crafty/target/debug/crafty agent-plan decide \
+            --config .crafty-base/.crafty.json
+
+  agent:
+    needs: prepare
+    if: needs.prepare.outputs.roles != '[]' && needs.prepare.outputs.target != ''
+    runs-on: "OWNER ACTION: self-hosted runner label with the pi/tea agent image"
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.roles) }}
+    steps:
+      - name: Check out the pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+          fetch-depth: 0
+
+      - name: Check out trusted tooling from the base commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: .crafty-base
+
+      # `tools/` is crafty-managed, not project code: the runner executes the base commit's copy, so a
+      # PR cannot make the report/runtime toolkit (`tools/crafty/`) change the trusted tooling. The PR head stays the
+      # workspace the agent reads and edits. The job writes with the built-in Actions token; there is
+      # no per-role bot token and therefore no token-selection step.
+      - name: Overlay trusted tooling from the base commit
+        run: |
+          rm -rf tools
+          cp -a .crafty-base/tools tools
+
+      - name: Set up agent runtime
+        run: |
+          cargo --version
+      - name: Build the trusted crate toolkit (locked)
+        run: |
+          # Trust boundary (ADR §5): cargo discovers `.cargo/config.toml` from the cwd upward, so the
+          # build runs from the runner temp dir (outside the PR checkout) with `--manifest-path`
+          # pointing into the trusted base: a PR checkout's config is never discovered (a `cd
+          # .crafty-base` is not enough because the base checkout is nested inside the PR tree).
+          # Injectable cargo env is cleared; the artifact stays under the trusted tree's `target/`.
+          temp="${RUNNER_TEMP:-$(mktemp -d)}"
+          base="$PWD/.crafty-base"
+          (cd "$temp" && env \
+            -u RUSTFLAGS -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER \
+            -u CARGO_BUILD_RUSTFLAGS -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_ENCODED_RUSTFLAGS \
+            -u CARGO_TARGET_DIR \
+            cargo build --locked --manifest-path "$base/tools/crafty/Cargo.toml")
+          # Smoke-check the trusted binary without `crafty version`: that command needs the skill's
+          # SKILL.md metadata.version, which a generated project does not ship.
+          .crafty-base/tools/crafty/target/debug/crafty --help >/dev/null
+          echo "trusted crate toolkit ready (skill $(jq -r '.generation.skill_version // "?"' .crafty-base/.crafty.json))"
+
+      - name: Validate target repository and suffix
+        env:
+          TARGET: ${{ needs.prepare.outputs.target }}
+        run: |
+          .crafty-base/tools/crafty/target/debug/crafty agent-plan target \
+            --target "$TARGET" --repo "${{ github.repository }}"
+
+      - name: Prepare plan file
+        if: matrix.phase == 'plan'
+        env:
+          TARGET: ${{ needs.prepare.outputs.target }}
+        run: |
+          number="$(printf '%s' "$TARGET" | sed -E 's/.*[#/]([0-9]+)$/\1/')"
+          gh api "repos/${{ github.repository }}/issues/$number/comments" --paginate \
+            --jq '.[] | {body: .body}' > "$RUNNER_TEMP/comments.jsonl"
+          .crafty-base/tools/crafty/target/debug/crafty agent-plan plan \
+            --comments "$RUNNER_TEMP/comments.jsonl" --output plan.md
+
+      - name: Run one-shot agent (trusted runtime)
+        env:
+          ROLE: ${{ matrix.role }}
+          PHASE: ${{ matrix.phase }}
+          TARGET: ${{ needs.prepare.outputs.target }}
+          AGENT_PLAN_FILE: plan.md
+          CRAFTY_AGENT_API_KEY: ${{ secrets.CRAFTY_AGENT_API_KEY }}
+          CRAFTY_PI_API_KEY: ${{ secrets.CRAFTY_AGENT_API_KEY }}
+        run: |
+          # The runtime command comes from the trusted base commit, never the PR checkout: a PR could
+          # otherwise point this write-token job at arbitrary code. Commands that still invoke cargo or
+          # the deleted Python tools fall back to the bundled trusted adapter (the shipped default); a
+          # custom CLI must not shell out to cargo because the PR tree's `.cargo/config.toml` could
+          # steer it, and every invocation uses the trusted `.crafty-base` build of `crafty runtime`.
+          agent_command="$(jq -r '.agent_runtime.command // ""' .crafty-base/.crafty.json)"
+          case "$agent_command" in
+            *cargo*|python3*) agent_command="" ;;
+          esac
+          if [ -z "$agent_command" ]; then
+            agent_command=".crafty-base/tools/crafty/target/debug/crafty runtime pi"
+          fi
+          args=(--role "$ROLE")
+          if [ -n "$PHASE" ]; then args+=(--phase "$PHASE"); fi
+          CRAFTY_AGENT_COMMAND="$agent_command" \
+            .crafty-base/tools/crafty/target/debug/crafty runtime "${args[@]}" --target "$TARGET" > result.json
+
+      - name: Read current labels
+        id: labels
+        env:
+          TARGET: ${{ needs.prepare.outputs.target }}
+        run: |
+          number="$(printf '%s' "$TARGET" | sed -E 's/.*[#/]([0-9]+)$/\1/')"
+          gh api "repos/${{ github.repository }}/issues/$number" --jq '.labels[].name' > labels.txt
+          paste -sd, labels.txt > labels.csv
+          echo "labels=$(cat labels.csv)" >> "$GITHUB_OUTPUT"
+
+      - name: Render dry-run plan
+        if: needs.prepare.outputs.dry_run == 'true'
+        env:
+          ROLE: ${{ matrix.role }}
+          PHASE: ${{ matrix.phase }}
+          TARGET: ${{ needs.prepare.outputs.target }}
+          CURRENT_LABELS: ${{ steps.labels.outputs.labels }}
+          AGENT_PLAN_FILE: plan.md
+        run: |
+          args=(--role "$ROLE")
+          if [ -n "$PHASE" ]; then args+=(--phase "$PHASE"); fi
+          args+=(--target "$TARGET" --current-labels "$CURRENT_LABELS" --headings "tools/agent_headings.json" --result result.json --output plan.md)
+          .crafty-base/tools/crafty/target/debug/crafty report "${args[@]}"
+
+      - name: Apply report
+        if: needs.prepare.outputs.dry_run != 'true'
+        env:
+          ROLE: ${{ matrix.role }}
+          PHASE: ${{ matrix.phase }}
+          TARGET: ${{ needs.prepare.outputs.target }}
+          CURRENT_LABELS: ${{ steps.labels.outputs.labels }}
+          AGENT_PLAN_FILE: plan.md
+        run: |
+          args=(--role "$ROLE")
+          if [ -n "$PHASE" ]; then args+=(--phase "$PHASE"); fi
+          args+=(--target "$TARGET" --current-labels "$CURRENT_LABELS" --headings "tools/agent_headings.json" --result result.json --apply)
+          .crafty-base/tools/crafty/target/debug/crafty report "${args[@]}"
+
+      # Some hosts do not mirror actions/upload-artifact; the runner then fails to fetch the action
+      # before this job can run. Print the dry-run plan to the job log (no action-cache prerequisite);
+      # mirror upload-artifact on the host if a downloadable artifact is required.
+      - name: Print dry-run plan
+        if: needs.prepare.outputs.dry_run == 'true'
+        run: |
+          test -s plan.md
+          cat plan.md

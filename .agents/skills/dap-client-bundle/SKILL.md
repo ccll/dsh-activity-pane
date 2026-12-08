@@ -1,6 +1,6 @@
 ---
 name: dap-client-bundle
-description: 改了 src/ 下的客户端源码、需要重建或校验 .dsh-plugin/client.js 时读
+description: "Use when 改了 src/ 下的客户端源码、需要重建或校验 .dsh-plugin/client.js 时读时。".
 ---
 
 # dap-client-bundle

@@ -1,0 +1,6 @@
+# 只保留一条规则：改错代价最高的那一个路径需要 owner 批准（opt-in：公开仓或 ≥2 maintainer）。
+# 这条规则只在分支 ruleset 勾选 "Require review from Code Owners" 时生效；
+# 不开 ruleset 时它不阻塞任何 PR，所以 CODEOWNERS 单独存在不等于评审门。
+# 不要给每个目录都加 owner：规则越铺，越没人认真看 owner 是谁。
+# @ccll 换成个人账号（@name）或团队（@org/team），只换这一个 token。
+/docs/spec/ @ccll

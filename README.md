@@ -36,6 +36,8 @@ The npm package ships prebuilt, so no local build step is needed. If the pane do
 
 ## Requirements
 
+> Development: agents start at `AGENTS.md`; humans at `CONTRIBUTING.md`; specs in `docs/spec/`, explanations in `docs/reference/`.
+
 - DSH (DeepSeek Harness) web, tested against `@deepseek-ai/dsh@0.2.0-rc.2`; global-panel marker host differences (dsh 0.2.2) additionally verified on `0.2.2-rc.1` (resident-layout geometry receipt on 0.2.2 pending).
 - No third-party plugin dependencies: the pane only consumes DSH's native session and workspace services, and uninstalling is fully reversible.
 

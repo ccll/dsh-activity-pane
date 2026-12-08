@@ -5,3 +5,7 @@ node_modules/
 e2e/fail-*.png
 .cache/
 tmp-*
+
+# crafty toolkit build output
+tools/crafty/target/
+.crafty-base/

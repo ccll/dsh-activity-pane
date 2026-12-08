@@ -1,0 +1,197 @@
+{
+  "manifest_version": 1,
+  "labels": [
+    {
+      "name": "stage:backlog",
+      "color": "ededed",
+      "description": "Known, not planned",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "stage:planned",
+      "color": "fbca04",
+      "description": "Plan written; waiting for Plan gate",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "stage:ready",
+      "color": "0e8a16",
+      "description": "Plan gate passed; ready for an implementer",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "stage:building",
+      "color": "1d76db",
+      "description": "Draft PR and implementation in progress",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "stage:verifying",
+      "color": "5319e7",
+      "description": "Independent verification and review in progress",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "stage:merge-pending",
+      "color": "6f42c1",
+      "description": "Merge gate passed; waiting for merge",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "stage:done",
+      "color": "000000",
+      "description": "Merged; terminal",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "hold:info",
+      "color": "d876e3",
+      "description": "Owner must supply missing information",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "hold:approval",
+      "color": "b60205",
+      "description": "Owner must approve a high-risk action",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "hold:decision",
+      "color": "d93f0b",
+      "description": "Owner must choose between options",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "needs-owner",
+      "color": "f9d0c4",
+      "description": "Inbox umbrella for any hold:*",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "blocked",
+      "color": "b60205",
+      "description": "External blocker; see blocker section",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "paused",
+      "color": "c2e0c6",
+      "description": "Owner paused the work",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "release:candidate",
+      "color": "006b75",
+      "description": "Release candidate; awaiting trial",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "release:trial-passed",
+      "color": "0e8a16",
+      "description": "Owner trial sign-off",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "owner-approved",
+      "color": "6f42c1",
+      "description": "High-risk auto_merge interlock; owner only",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "auto-merge",
+      "color": "5319e7",
+      "description": "gate.yml may run the deterministic merge (crafty merge)",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "gate:heavy",
+      "color": "5319e7",
+      "description": "Maintainer unlocks the heavy CI lane",
+      "hosts": ["gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "approved-for-ci",
+      "color": "5319e7",
+      "description": "Maintainer gate: run the heavy CI lane on this PR",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "dependencies",
+      "color": "d876e3",
+      "description": "Dependency audit findings",
+      "hosts": ["github", "gitea"],
+      "class": "machine"
+    },
+    {
+      "name": "chore",
+      "color": "cfd3d7",
+      "description": "Maintenance: dependencies, tooling, CI",
+      "hosts": ["github", "gitea"],
+      "class": "convention"
+    }
+  ],
+  "retired": [
+    {
+      "name": "ready to merge",
+      "since": "2.1.0",
+      "action": "archive",
+      "replaced_by": "stage:merge-pending",
+      "scope": "all",
+      "hosts": ["github", "gitea"],
+      "note": "1.x merge-queue gate; the 2.0 overlay replaced it and 2.1.0 made 2.0 the default"
+    },
+    {
+      "name": "in progress",
+      "since": "2.1.0",
+      "action": "map",
+      "replaced_by": "stage:building",
+      "scope": "open",
+      "hosts": ["github"],
+      "note": "1.x claim state; one stage:* label is the only lifecycle now"
+    },
+    {
+      "name": "in-progress",
+      "since": "2.1.0",
+      "action": "map",
+      "replaced_by": "stage:building",
+      "scope": "open",
+      "hosts": ["gitea"],
+      "note": "Gitea spelling of the 1.x claim state"
+    },
+    {
+      "name": "ci",
+      "since": "2.3.0",
+      "action": "archive",
+      "scope": "all",
+      "hosts": ["github", "gitea"],
+      "note": "removed with the nightly workflows in 2.3.0; no workflow reads it"
+    },
+    {
+      "name": "gate:release",
+      "since": "2.3.0",
+      "action": "archive",
+      "scope": "all",
+      "hosts": ["github", "gitea"],
+      "note": "no workflow ever consumed it"
+    }
+  ]
+}

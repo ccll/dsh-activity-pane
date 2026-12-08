@@ -14,8 +14,18 @@ import {
 } from "./util.mjs";
 
 const SKILLS_DIR = ".agents/skills";
-const AGENTS_LIMIT = 5600;
-const SKILL_LIMIT = 3600;
+/** 预算从 .crafty.json caps 读取（crafty 托管件与检查器同一口径）；缺省取 crafty 默认值。 */
+function skillCaps() {
+	let caps = {};
+	try {
+		const config = JSON.parse(readText(join(ROOT, ".crafty.json")) ?? "{}");
+		caps = config.caps && typeof config.caps === "object" ? config.caps : {};
+	} catch {
+		caps = {};
+	}
+	const int = (value, fallback) => (Number.isInteger(value) && value > 0 ? value : fallback);
+	return { agents: int(caps.agents, 9000), skillMax: int(caps.skill_max, 16000) };
+}
 /** pnpm 内建子命令不要求出现在 package.json scripts。 */
 const PNPM_BUILTIN = new Set([
 	"add", "audit", "bin", "config", "create", "dedupe", "deploy", "dlx", "doctor", "env",
@@ -193,16 +203,17 @@ export function runSkills(rep) {
 		}
 	}
 
-	// AGENTS.md 字节上限。
+	// AGENTS.md 字符上限（与 crafty check 的 caps.agents 同口径）。
+	const caps = skillCaps();
 	if (agentsText === null) {
 		rep.fail("skills/AGENTS.md", "不存在");
 	} else {
-		const bytes = Buffer.byteLength(agentsText, "utf8");
-		if (bytes <= AGENTS_LIMIT) rep.ok("skills/AGENTS.md", `${bytes} B ≤ ${AGENTS_LIMIT} B`);
-		else rep.fail("skills/AGENTS.md", `${bytes} B > ${AGENTS_LIMIT} B`);
+		const characters = [...agentsText].length;
+		if (characters <= caps.agents) rep.ok("skills/AGENTS.md", `${characters} 字符 ≤ ${caps.agents} 字符`);
+		else rep.fail("skills/AGENTS.md", `${characters} 字符 > ${caps.agents} 字符`);
 	}
 
-	// 单份 SKILL.md 字节上限。
+	// 单份 SKILL.md 字符上限（crafty skill_max；warn 档 5000 由 crafty check 报）。
 	if (slugs === null) {
 		rep.fail("skills/SKILL.md", `${SKILLS_DIR} 不存在`);
 	} else {
@@ -210,10 +221,10 @@ export function runSkills(rep) {
 		for (const slug of [...slugs].sort(byCodeUnit)) {
 			const text = readText(join(ROOT, SKILLS_DIR, slug, "SKILL.md"));
 			if (text === null) continue;
-			const bytes = Buffer.byteLength(text, "utf8");
-			if (bytes > SKILL_LIMIT) oversized.push(`${slug}=${bytes} B`);
+			const characters = [...text].length;
+			if (characters > caps.skillMax) oversized.push(`${slug}=${characters} 字符`);
 		}
-		if (oversized.length === 0) rep.ok("skills/SKILL.md", `${slugs.size} 份均 ≤ ${SKILL_LIMIT} B`);
+		if (oversized.length === 0) rep.ok("skills/SKILL.md", `${slugs.size} 份均 ≤ ${caps.skillMax} 字符`);
 		else rep.fail("skills/SKILL.md", `超限：${oversized.join(", ")}`);
 	}
 
@@ -253,6 +264,7 @@ export function runSkills(rep) {
 			const joined = cells.join(" | ");
 			const seen = new Set();
 			for (const match of joined.matchAll(/\.agents\/skills\/([^/`\s)|]+)\/SKILL\.md/g)) seen.add(match[1]);
+			for (const match of joined.matchAll(/\]\(([^/()\s]+)\/SKILL\.md\)/g)) seen.add(match[1]);
 			if (seen.size === 0) {
 				const first = (cells[0] ?? "").replace(/^`|`$/g, "").trim();
 				if (slugs.has(first)) seen.add(first);

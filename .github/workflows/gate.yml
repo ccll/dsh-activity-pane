@@ -1,0 +1,388 @@
+name: gate
+
+# Deterministic 2.0 gate job. It never calls a model.
+# Every write uses the built-in `github.token`; roles are job/marker provenance, not bot accounts.
+# Branch protection uses `required_approvals=0` plus the required check contexts; an independent
+# reviewer cannot approve its own PR, so the review gate is the reviewer marker + its check.
+# The gate is a default-branch workflow: a same-repo PR must never run a gate it can edit.
+# `pull_request_target` executes this file from the default branch; the gate jobs read the PR
+# through the API and check out the PR's base commit, never the PR tree.
+on:
+  workflow_dispatch:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize, closed, labeled, unlabeled]
+  issues:
+    types: [labeled, unlabeled]
+  check_suite:
+    types: [completed]
+  issue_comment:
+    types: [created, edited]
+  schedule:
+    - cron: "*/10 * * * *"
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: "gate-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}"
+  cancel-in-progress: false
+
+jobs:
+  invalidate:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'synchronize' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Invalidate old head evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          labels="$(gh pr view "$PR" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,stage:verifying,*|*,stage:merge-pending,*)
+              gh pr edit "$PR" --remove-label stage:merge-pending,stage:verifying,auto-merge,owner-approved || true
+              gh pr edit "$PR" --add-label stage:verifying
+              gh pr comment "$PR" --body "New head invalidated the previous verification. Re-run `crafty workflow` after CI."
+              ;;
+          esac
+
+  plan-invalidated:
+    if: github.event_name == 'issue_comment' && github.event.action == 'edited' && contains(github.event.comment.body, '<!-- crafty:section plan -->')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Retreat a plan edit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # Every role writes with the same built-in token; the plan marker is the evidence.
+          labels="$(gh issue view "$ISSUE" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,stage:ready,*|*,stage:planned,*)
+              gh issue edit "$ISSUE" --remove-label stage:ready
+              gh issue edit "$ISSUE" --add-label stage:planned
+              gh issue comment "$ISSUE" --body "Planner plan edited: the previous plan-review is invalid. Re-run the Plan gate."
+              ;;
+          esac
+
+  demote:
+    if: github.event_name == 'issue_comment' && github.event.action == 'created'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Demote a failed gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          case "$BODY" in
+            *"crafty:gate code-review verdict=request-changes"*|*"crafty:gate verification verdict=fail"*) ;;
+            *) exit 0 ;;
+          esac
+          # Same built-in identity for every role: the gate marker is the evidence.
+          labels="$(gh pr view "$PR" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,stage:verifying,*|*,stage:merge-pending,*)
+              gh pr edit "$PR" --remove-label stage:verifying,stage:merge-pending,auto-merge,owner-approved || true
+              gh pr edit "$PR" --add-label stage:building
+              gh pr comment "$PR" --body "A gate failed for this head; back to stage:building."
+              ;;
+          esac
+
+  plan-demote:
+    if: github.event_name == 'issue_comment' && github.event.action == 'created' && contains(github.event.comment.body, 'crafty:gate plan-review verdict=fail')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Retreat a failed Plan gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # Same built-in identity for every role: the gate marker is the evidence.
+          labels="$(gh issue view "$ISSUE" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,stage:ready,*)
+              gh issue edit "$ISSUE" --remove-label stage:ready
+              gh issue edit "$ISSUE" --add-label stage:planned
+              gh issue comment "$ISSUE" --body "Plan gate failed; back to stage:planned."
+              ;;
+          esac
+
+  hold:
+    if: |
+      (github.event_name == 'issues' && github.event.action == 'labeled') ||
+      (github.event_name == 'pull_request_target' && github.event.action == 'labeled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Park merge pending on a hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          KIND: ${{ github.event_name }}
+        run: |
+          if [ "$KIND" = "pull_request" ]; then
+            labels="$(gh pr view "$NUMBER" --json labels --jq '[.labels[].name] | join(",")')"
+          else
+            labels="$(gh issue view "$NUMBER" --json labels --jq '[.labels[].name] | join(",")')"
+          fi
+          case ",$labels," in
+            *,hold:*|*,blocked,*|*,paused,*)
+              if [ "$KIND" = "pull_request" ]; then
+                gh pr edit "$NUMBER" --remove-label stage:merge-pending,auto-merge || true
+              else
+                gh issue edit "$NUMBER" --remove-label stage:merge-pending,auto-merge || true
+              fi
+              ;;
+          esac
+
+  ready:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'ready_for_review' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Move building to verifying
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          labels="$(gh pr view "$PR" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,stage:building,*)
+              gh pr edit "$PR" --remove-label stage:building
+              gh pr edit "$PR" --add-label stage:verifying
+              gh pr comment "$PR" --body "Draft is ready for independent verification and review."
+              ;;
+          esac
+
+  advance:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'check_suite' && github.event.check_suite.conclusion == 'success') ||
+      (github.event_name == 'issue_comment' &&
+       (contains(github.event.comment.body, 'crafty:approval') || contains(github.event.comment.body, 'crafty:gate fail'))) ||
+      (github.event_name == 'pull_request_target' && github.event.action == 'unlabeled') ||
+      (github.event_name == 'issues' && github.event.action == 'unlabeled') ||
+      github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Check out the trusted crate toolkit (base commit)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: .crafty-base
+      - name: Build the trusted crate toolkit (locked)
+        run: |
+          # Trust boundary (ADR §5): cargo discovers `.cargo/config.toml` from the cwd upward, so the
+          # build runs from the runner temp dir (outside the PR checkout) with `--manifest-path`
+          # pointing into the trusted base: a PR checkout's config is never discovered (a `cd
+          # .crafty-base` is not enough because the base checkout is nested inside the PR tree).
+          # Injectable cargo env is cleared; the artifact stays under the trusted tree's `target/`.
+          temp="${RUNNER_TEMP:-$(mktemp -d)}"
+          base="$PWD/.crafty-base"
+          (cd "$temp" && env \
+            -u RUSTFLAGS -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER \
+            -u CARGO_BUILD_RUSTFLAGS -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_ENCODED_RUSTFLAGS \
+            -u CARGO_TARGET_DIR \
+            cargo build --locked --manifest-path "$base/tools/crafty/Cargo.toml")
+          # Smoke-check the trusted binary without `crafty version`: that command needs the skill's
+          # SKILL.md metadata.version, which a generated project does not ship.
+          .crafty-base/tools/crafty/target/debug/crafty --help >/dev/null
+          echo "trusted crate toolkit ready (skill $(jq -r '.generation.skill_version // "?"' .crafty-base/.crafty.json))"
+      - name: Advance Merge gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(gh api "repos/${{ github.repository }}/commits?per_page=1" --jq '.[0].sha')"
+          for pr in $(gh pr list --state open --json number,labels --jq '.[] | select(.labels[].name == "stage:verifying") | .number' | sort -u); do
+            .crafty-base/tools/crafty/target/debug/crafty workflow --json pr --repo "${{ github.repository }}" --number "$pr" --online --advance --apply || true
+          done
+
+  done:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Mark done and close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          body="$(gh pr view "$PR" --json body --jq .body)"
+          issue="$(printf '%s' "$body" | sed -nE 's/^[[:space:]]*(Fixes|Closes)[[:space:]]+#([0-9]+).*/\2/p' | head -n1)"
+          gh pr edit "$PR" --remove-label stage:verifying,stage:merge-pending,auto-merge,owner-approved || true
+          gh pr edit "$PR" --add-label stage:done
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --remove-label stage:backlog,stage:planned,stage:ready,stage:building,stage:verifying,stage:merge-pending,needs-owner || true
+            gh issue edit "$issue" --add-label stage:done
+            gh issue close "$issue" --reason completed
+          fi
+
+  cleanup:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && !github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Release the closed PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          body="$(gh pr view "$PR" --json body --jq .body)"
+          issues="$(printf '%s' "$body" | sed -nE 's/^[[:space:]]*(Fixes|Closes)[[:space:]]+#([0-9]+).*/\2/p')"
+          gh pr edit "$PR" --remove-label stage:building,stage:verifying,stage:merge-pending,auto-merge,owner-approved || true
+          for issue in $issues; do
+            stage="$(gh issue view "$issue" --json labels --jq '[.labels[].name] | join(",")')"
+            case ",$stage," in
+              *,stage:building,*|*,stage:verifying,*|*,stage:merge-pending,*)
+                gh issue edit "$issue" --remove-label stage:building,stage:verifying,stage:merge-pending || true
+                gh issue edit "$issue" --add-label stage:ready
+                gh issue comment "$issue" --body "PR closed without merge; back to stage:ready."
+                ;;
+            esac
+          done
+
+  auto-merge:
+    # Deterministic merge path with the built-in token. Branch protection must require the check
+    # contexts and use `required_approvals=0`: one identity cannot approve its own PR. When the Merge
+    # gate passes but auto_merge withholds (owner approval needed, policy off), the job posts one
+    # idempotent `crafty:merge-request` comment so the owner is asked instead of guessing.
+    if: |
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
+      (github.event_name == 'check_suite' && github.event.check_suite.conclusion == 'success')
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.policy.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+      - name: Check out the trusted crate toolkit (base commit)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: .crafty-base
+      - name: Build the trusted crate toolkit (locked)
+        run: |
+          # Trust boundary (ADR §5): cargo discovers `.cargo/config.toml` from the cwd upward, so the
+          # build runs from the runner temp dir (outside the PR checkout) with `--manifest-path`
+          # pointing into the trusted base: a PR checkout's config is never discovered (a `cd
+          # .crafty-base` is not enough because the base checkout is nested inside the PR tree).
+          # Injectable cargo env is cleared; the artifact stays under the trusted tree's `target/`.
+          temp="${RUNNER_TEMP:-$(mktemp -d)}"
+          base="$PWD/.crafty-base"
+          (cd "$temp" && env \
+            -u RUSTFLAGS -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER \
+            -u CARGO_BUILD_RUSTFLAGS -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_ENCODED_RUSTFLAGS \
+            -u CARGO_TARGET_DIR \
+            cargo build --locked --manifest-path "$base/tools/crafty/Cargo.toml")
+          # Smoke-check the trusted binary without `crafty version`: that command needs the skill's
+          # SKILL.md metadata.version, which a generated project does not ship.
+          .crafty-base/tools/crafty/target/debug/crafty --help >/dev/null
+          echo "trusted crate toolkit ready (skill $(jq -r '.generation.skill_version // "?"' .crafty-base/.crafty.json))"
+      - name: Read auto-merge policy
+        id: policy
+        run: |
+          enabled="$(jq -r 'def truthy: . != null and . != false and . != 0 and . != "" and . != [] and . != {};
+            (((.risk // {}) | (.auto_merge // {})) as $policy
+             | if (($policy | type) == "object" and ($policy | has("enabled"))) then $policy.enabled else true end
+             | truthy | tostring)' .crafty.json)"
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+      - name: Add auto-merge only after the Merge gate
+        if: steps.policy.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for pr in $(gh pr list --state open --json number,labels --jq '.[] | select(.labels[].name == "stage:merge-pending") | .number' | sort -u); do
+            if .crafty-base/tools/crafty/target/debug/crafty workflow --json pr --repo "${{ github.repository }}" --number "$pr" --online; then
+              gh pr edit "$pr" --add-label auto-merge
+            fi
+          done
+      - name: Run crafty merge, ask the owner on a refusal, and clear a stale label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ steps.policy.outputs.enabled }}
+        run: |
+          ask_owner() {
+            pr="$1"; head="$2"; raw="$3"
+            marker="<!-- crafty:merge-request head=$head -->"
+            if gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate --jq '.[].body' \
+              | grep -qF -- "$marker"; then
+              return 0
+            fi
+            reasons="$(printf '%s' "$raw" | jq -r 'if ((.reasons // []) | length) > 0 then [.reasons[] | select((. | tostring | length) > 0) | "- \(.)"] | join("\n") else "- auto_merge declined without a reason" end' 2>/dev/null)" || reasons=""
+            [ -n "$reasons" ] || reasons="- auto_merge declined without a reason"
+            owners="$(jq -r '[.workflow.owners[]? | tostring | ltrimstr("@") | "@" + .] | join(" ")' .crafty.json)"
+            body="$(printf '%s\n' \
+              "$marker" \
+              "The Merge gate passed but auto_merge withheld the merge; the owner decides how to land it." \
+              "" \
+              "head: \`$head\`" \
+              "" \
+              "auto_merge reasons:" \
+              "$reasons" \
+              "" \
+              "owner action (either one):" \
+              "- Approval-required change (high risk, gate change, declared default change): review it, then write \`<!-- crafty:approval head=<current head> by=owner -->\` and add \`owner-approved\`; the gate's deterministic path merges it." \
+              "- \`risk.auto_merge.enabled=false\` or another policy reason: merge by hand, or change the policy and re-run the gate." \
+              "" \
+              "Posted by the deterministic gate job ($owners are the owners).")"
+            gh pr comment "$pr" --body "$body"
+          }
+          if [ "${ENABLED:-true}" != "true" ]; then
+            # auto-merge is off by policy: every Merge-gate-clean PR still ends with an owner question
+            # instead of waiting silently for someone to notice it.
+            for pr in $(gh pr list --state open --json number,labels --jq '.[] | select(.labels[].name == "stage:merge-pending") | .number' | sort -u); do
+              if .crafty-base/tools/crafty/target/debug/crafty workflow --json pr --repo "${{ github.repository }}" --number "$pr" --online; then
+                head="$(gh pr view "$pr" --json headRefOid --jq .headRefOid)"
+                ask_owner "$pr" "$head" '{"eligible": false, "reasons": ["risk.auto_merge.enabled is false; merge by hand or enable auto-merge for this project"]}' || true
+              fi
+            done
+            exit 0
+          fi
+          for pr in $(gh pr list --state open --json number,labels --jq '.[] | select(.labels[].name == "auto-merge") | .number' | sort -u); do
+            # Re-check before merging: a label added earlier can be stale after a push or a new
+            # review. A refusal removes the label and records the owner question on the PR.
+            auto_rc=0
+            auto_decision="$(.crafty-base/tools/crafty/target/debug/crafty merge --pr "$pr" --check --json 2>/dev/null)" || auto_rc=$?
+            if [ "$auto_rc" -eq 2 ]; then
+              gh pr edit "$pr" --remove-label auto-merge || true
+              continue
+            fi
+            if [ "$auto_rc" -ne 0 ]; then
+              head="$(gh pr view "$pr" --json headRefOid --jq .headRefOid)"
+              ask_owner "$pr" "$head" "$auto_decision" || true
+              gh pr edit "$pr" --remove-label auto-merge || true
+              continue
+            fi
+            if ! .crafty-base/tools/crafty/target/debug/crafty merge --pr "$pr" --merge; then
+              gh pr edit "$pr" --remove-label auto-merge || true
+            fi
+          done

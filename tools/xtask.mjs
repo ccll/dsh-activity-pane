@@ -12,6 +12,7 @@ import { runRatchet } from "./xtask/ratchet.mjs";
 import { runBundle } from "./xtask/bundle.mjs";
 import { runRelease } from "./xtask/release.mjs";
 import { runAccept, runE2e, runPerf, runUnit } from "./xtask/tests.mjs";
+import { runLicences } from "./xtask/licences.mjs";
 import { GATES, runCi } from "./xtask/ci.mjs";
 
 export { GATES, SUBCOMMANDS };
@@ -28,6 +29,7 @@ const RUNNERS = {
 	accept: runAccept,
 	perf: runPerf,
 	release: runRelease,
+	licences: runLicences,
 	ci: runCi,
 };
 
@@ -50,6 +52,7 @@ const USAGE = `xtask —— dsh-activity-pane 门禁入口（Node 内建模块�
   accept                     运行 scripts/acceptance.mjs（人工验收清单）
   perf                       运行 scripts/perf-ab.mjs 并与 tools/ratchet/perf-budget.json 比对（无预算则 skip）
   release                    版本 ↔ 最新 tag、package.json files[] 完整、工作树干净
+  licences                   依赖许可证清单（pnpm licenses list --json），拒绝 GPL/AGPL/SSPL 等 copyleft
   ci [--fast] [--list] [--all] [--base <ref>]
                              权威门禁：按变更文件决定每个 GATES 门禁 run/skip；--list 只打印不执行，
                              --fast 只跑 policy/skills/docs/lists/ratchet/bundle/unit，--all 含人工验收

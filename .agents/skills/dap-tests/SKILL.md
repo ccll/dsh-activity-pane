@@ -1,6 +1,6 @@
 ---
 name: dap-tests
-description: 新增或改动测试、更新 golden、操作只减清单时读：放置规则与清单纪律
+description: "Use when 新增或改动测试、更新 golden、操作只减清单时读：放置规则与清单纪律时。".
 ---
 
 # dap-tests

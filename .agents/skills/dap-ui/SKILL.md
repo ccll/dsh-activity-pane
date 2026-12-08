@@ -1,6 +1,6 @@
 ---
 name: dap-ui
-description: 改窗格布局、显示档位、移动抽屉、开关落位、滚动锚或样式 token 时读
+description: "Use when 改窗格布局、显示档位、移动抽屉、开关落位、滚动锚或样式 token 时读时。".
 ---
 
 # dap-ui

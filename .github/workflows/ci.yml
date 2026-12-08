@@ -24,9 +24,9 @@ env:
 
 jobs:
   pr-declarations:
-    # 宿主自动化 PR（dependabot/renovate）的提交与标题不是作者写的，跳过声明行/标题语言检查；
-    # 其代码仍由 fast/agents/e2e lane 验证。
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && !contains(fromJSON('["dependabot[bot]","renovate[bot]"]'), github.event.pull_request.user.login) }}
+    # 宿主自动化 PR（dependabot/renovate，作者形如 app/dependabot）的提交与标题不是人写的：
+    # 作业照常运行（聚合 ci 视其为必需 lane），但三个声明检查步骤按 bot 身份跳过；代码由 fast/agents/e2e 验证。
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,6 +36,7 @@ jobs:
       - name: Build the crate toolkit (locked)
         run: cargo build --locked --manifest-path tools/crafty/Cargo.toml
       - name: Check the declaration lines and the project's pr rules
+        if: ${{ !startsWith(github.event.pull_request.user.login, 'app/') && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -44,6 +45,7 @@ jobs:
           git diff --name-status --no-renames "$BASE_SHA...HEAD" > "$RUNNER_TEMP/changed.txt" || true
           tools/crafty/target/debug/crafty check pr --body-file "$RUNNER_TEMP/pr-body.md" --changed-files "$RUNNER_TEMP/changed.txt"
       - name: Check the commit subjects and the PR title (project language)
+        if: ${{ !startsWith(github.event.pull_request.user.login, 'app/') && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -53,6 +55,7 @@ jobs:
           test -n "$BASE_SHA"; test -n "$HEAD_SHA"
           tools/crafty/target/debug/crafty check commit --base "$BASE_SHA" --head "$HEAD_SHA" --title "$PR_TITLE"
       - name: Check the PR branch topology (rebase-only)
+        if: ${{ !startsWith(github.event.pull_request.user.login, 'app/') && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -222,7 +225,7 @@ jobs:
             # 宿主自动化 PR 的声明行/标题语言检查按策略跳过（提交不是作者写的），不算假绿：
             # 该 PR 的代码仍由 agents/fast/e2e lane 验证。
             if [ "$job" = "pr-declarations" ] && [ "$result" = "skipped" ]; then
-              case "$PR_AUTHOR" in dependabot[bot]|renovate[bot])
+              case "$PR_AUTHOR" in dependabot[bot]|renovate[bot]|app/dependabot|app/renovate|*\[bot\])
                 echo "::notice::pr-declarations skipped for host automation PR ($PR_AUTHOR)"
                 continue ;;
               esac

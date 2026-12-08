@@ -208,6 +208,7 @@ jobs:
           FAST: ${{ needs.fast.result }}
           E2E: ${{ needs.e2e.result }}
           HEAVY: ${{ needs.heavy.result }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           fail=0
           required="pr-declarations agents fast e2e"
@@ -218,6 +219,14 @@ jobs:
               *) continue ;;
             esac
             if [ "$result" = success ]; then continue; fi
+            # 宿主自动化 PR 的声明行/标题语言检查按策略跳过（提交不是作者写的），不算假绿：
+            # 该 PR 的代码仍由 agents/fast/e2e lane 验证。
+            if [ "$job" = "pr-declarations" ] && [ "$result" = "skipped" ]; then
+              case "$PR_AUTHOR" in dependabot[bot]|renovate[bot])
+                echo "::notice::pr-declarations skipped for host automation PR ($PR_AUTHOR)"
+                continue ;;
+              esac
+            fi
             echo "::error title=ci::$job did not pass ($result). Fix it, push, and do not re-run an unchanged commit."
             fail=1
           done

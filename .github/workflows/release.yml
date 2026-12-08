@@ -1,0 +1,102 @@
+# crafty-template: tag → build → checksums → DRAFT release (installed for every project; a missing
+# build command/artifact glob becomes an owner-action fail-fast). A human verifies and publishes.
+# Immutable by policy: never move or delete a tag; the preflight refuses an existing release.
+# Fill: mkdir -p dist && pnpm pack --pack-destination dist, *.tgz, v; the body comes from
+# .github/release-notes.md (dsh-activity-pane lives there; its {{VERSION}} is filled at release time).
+# Add a build matrix when the project ships more than one platform/arch.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build a draft for"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - id: tag
+        name: Resolve the tag and refuse an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::a release for $tag already exists; publish a new version instead of moving a tag"
+            exit 1
+          fi
+          git rev-parse "$tag" >/dev/null || { echo "::error::$tag is not a tag in this repo"; exit 1; }
+
+  build:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.preflight.outputs.tag }}
+      - name: Build the release artifacts
+        run: |
+          mkdir -p dist && pnpm pack --pack-destination dist
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: release-artifacts
+          path: |
+            dist/*.tgz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  draft:
+    needs: [preflight, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the only job that may write; it creates a draft, never publishes
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: release-artifacts
+          path: dist
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -eu
+          if [ -f .github/release-notes.md ]; then
+            sed "s/{{VERSION}}/${TAG}/g" .github/release-notes.md > notes.md
+          else
+            printf 'Release %s\n' "$TAG" > notes.md
+          fi
+          gh release create "$TAG" \
+            --draft \
+            --title "$TAG" \
+            --notes-file notes.md \
+            --generate-notes \
+            --notes-start-tag "$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)" \
+            dist/*
+          echo "::notice::Draft release for $TAG created. A human verifies the artifacts and SHA256SUMS.txt, then publishes."

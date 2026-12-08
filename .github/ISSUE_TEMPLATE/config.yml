@@ -1,0 +1,8 @@
+# 保留 blank issue：应用内或脚本的预填链接（issues/new?title=…&body=…）在关闭 blank 后失效，
+# agent 用 `gh issue create` 也不依赖表单。不要为了"整洁"删掉下面这一行。
+# 如果项目没有 Discussions，删掉 contact_links 整块，不要留死链接。
+blank_issues_enabled: true
+contact_links:
+  - name: 问题与讨论
+    url: https://github.com/ccll/dsh-activity-pane/discussions
+    about: 用法问题、方案讨论请走 Discussions；issue 只用于可复现的缺陷和已确认的功能请求。

@@ -1,5 +1,7 @@
-name: PR checks
+name: PR protocol
 
+# 项目自有协议检查（crafty 缺失部分）：分支命名与「同一 issue 编号最小开放 PR 胜出」。
+# 标题/正文/声明行由 ci.yml 的 pr-declarations 作业（crafty check pr/commit）负责。
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
@@ -18,75 +20,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.16.0
-
-      - name: 标题与正文格式（与 commit-msg 同一套正则）
+      - name: 分支命名
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          node --input-type=module -e '
-            const title = process.env.PR_TITLE ?? "";
-            const body = process.env.PR_BODY ?? "";
-            const ok = /^(⭐|✨|🐛|📝|🧪|📌|🧹|⚙️|♻️|🚀)\s(功能|改进|修复|文档|测试|计划|维护|配置|重构|发布)\([a-z0-9][a-z0-9-]*\):\s\S/.test(title)
-              && [...title].length <= 100;
-            if (!ok) {
-              console.error("标题须为 `emoji 中文类型(scope): 中文结果描述`，且不超过 100 字：", title);
-              process.exit(1);
-            }
-            if (!/Fixes #\d+/.test(body)) {
-              console.error("正文首段须含 `Fixes #<issue>`。");
-              process.exit(1);
-            }
-            if (!/## 原因/.test(body) || !/## 影响/.test(body) || !/## 取舍/.test(body)) {
-              console.error("正文须含 `## 原因`、`## 影响`、`## 取舍` 三段。");
-              process.exit(1);
-            }
-          '
+          echo "$HEAD_REF" | grep -qE '^(claim|fix|feat|docs|perf|refactor)/[0-9]+-[a-z0-9-]+$|^chore/[a-z0-9-]+$' || {
+            echo "分支名须为 <claim|fix|feat|docs|perf|refactor>/<issue>-<slug>，或 chore/<slug>（框架/CI 维护）：$HEAD_REF"; exit 1; }
 
-      - name: "认领提交存在（claim: #N）"
-        run: |
-          git log --format=%s "origin/main..HEAD" | tee /tmp/subjects.txt
-          grep -qE '^claim: #[0-9]+$' /tmp/subjects.txt || {
-            echo "缺少认领提交：第一个提交应为空提交 `claim: #N`。"; exit 1; }
-
-      - name: 编号最小者胜
+      - name: 编号最小者胜（同一 issue 下更小的开放 PR 优先）
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          issue=$(printf '%s' "$PR_BODY" | grep -oE 'Fixes #[0-9]+' | head -1 | grep -oE '[0-9]+')
-          if [ -z "$issue" ]; then echo "正文未写 \`Fixes #<issue>\`。"; exit 1; fi
+          issue=$(printf '%s' "$PR_BODY" | grep -oE '(Fixes|Refs) #[0-9]+' | head -1 | grep -oE '[0-9]+')
+          if [ -z "$issue" ]; then echo "正文未写 \`Fixes #<issue>\` 或 \`Refs #<issue>\`。"; exit 1; fi
           lower=$(gh pr list --state open --limit 100 --json number,body \
             | jq --argjson pr "$PR" --arg issue "$issue" \
-              '[.[] | select(.number < $pr and ((.body // "") | test("Fixes #" + $issue + "([^0-9]|$)")))] | length')
+              '[.[] | select(.number < $pr and ((.body // "") | test("(Fixes|Refs) #" + $issue + "([^0-9]|$)")))] | length')
           if [ "$lower" != "0" ]; then
             echo "同一 issue 下已有编号更小的开放 PR（$lower 个）：编号最小者胜，请关闭本 PR 或改认领其它 issue。"
             exit 1
           fi
 
-      - name: 分支命名
-        env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: |
-          echo "$HEAD_REF" | grep -qE '^(claim|fix|feat|docs|perf|refactor)/[0-9]+-[a-z0-9-]+$' || {
-            echo "分支名须为 `<claim|fix|feat|docs|perf|refactor>/<issue>-<slug>`：$HEAD_REF"; exit 1; }
-
-      - name: "视觉改动需截图或声明视觉影响（claim: #17）"
+      - name: issue 已链接
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          changed=$(git diff --name-only "origin/main...HEAD")
-          if printf '%s\n' "$changed" | grep -qE '^src/client\.mjs$|^\.dsh-plugin/client\.js$'; then
-            printf '%s' "$PR_BODY" | grep -qE '!\[[^]]*\]\(|^视觉影响: 无' || {
-              echo "改了渲染层：请在 PR 正文附一张截图（Markdown 图片），或显式写一行「视觉影响: 无」。"
-              exit 1
-            }
-          fi
+          case "$HEAD_REF" in chore/*) echo "chore 分支豁免 Flexes 链接检查"; exit 0;; esac
+          printf '%s' "$PR_BODY" | grep -qE '^(Fixes|Refs) #[0-9]+' || printf '%s' "$PR_BODY" | grep -qE '\bNo issue\b' || {
+            echo "PR 正文须含 \`Fixes #N\`、\`Refs #N\` 或 \`No issue\`。"; exit 1; }

@@ -1,5 +1,8 @@
 name: CI
 
+# crafty 2.0 lane contract（项目自有 CI，保留 DSH runtime pin 与 27 spec 全量逻辑）：
+# 草稿 PR 不跑；ready PR 跑 fast + agents + pr-declarations + e2e；merge_group 跑快检与 e2e；
+# main push / 手动 dispatch 跑全量 heavy。聚合 `ci` 是唯一必需检查（过渡期 `verify` 别名兼任）。
 on:
   workflow_dispatch:
   push:
@@ -15,92 +18,127 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DSH_RUNTIME_PATH: ${{ github.workspace }}/.cache/dsh-020
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+
 jobs:
-  # 草稿 PR 阶段：只跑快检（策略/技能/文档/清单/只减清单/bundle/单元，约 9 秒），
-  # 不装 DSH 运行时与浏览器，省掉全量 e2e 的 7 分钟。
-  fast:
-    if: github.event_name == 'pull_request'
+  pr-declarations:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.5.0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.16.0
-          cache: pnpm
-
-      - name: Install dependencies
+      - name: Build the crate toolkit (locked)
+        run: cargo build --locked --manifest-path tools/crafty/Cargo.toml
+      - name: Check the declaration lines and the project's pr rules
         env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
-        run: pnpm install --frozen-lockfile
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          git diff --name-status --no-renames "$BASE_SHA...HEAD" > "$RUNNER_TEMP/changed.txt" || true
+          tools/crafty/target/debug/crafty check pr --body-file "$RUNNER_TEMP/pr-body.md" --changed-files "$RUNNER_TEMP/changed.txt"
+      - name: Check the commit subjects and the PR title (project language)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -eu
+          test -n "$BASE_SHA"; test -n "$HEAD_SHA"
+          tools/crafty/target/debug/crafty check commit --base "$BASE_SHA" --head "$HEAD_SHA" --title "$PR_TITLE"
+      - name: Check the PR branch topology (rebase-only)
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          test -n "$BASE_SHA"; test -n "$HEAD_SHA"; test -n "$BASE_REF"
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          tools/crafty/target/debug/crafty history --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --base-ref "$BASE_REF" --body-file "$RUNNER_TEMP/pr-body.md"
 
-      - name: Fast gate
-        run: node tools/xtask.mjs ci --fast
-
-  # 必需检查（ruleset 依赖 verify 这个名称）：PR 标为 ready 之后，以及 main push 与手工触发时跑全量。
-  # 草稿 PR 不产生该检查，因此在 GitHub 上显示为等待状态——草稿本就不可合并，不构成阻塞。
-  verify:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+  agents:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DSH_RUNTIME_PATH: ${{ github.workspace }}/.cache/dsh-020
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the crate toolkit (locked)
+        run: cargo build --locked --manifest-path tools/crafty/Cargo.toml
+      - name: Check AGENTS.md, skills, docs and cited paths
+        run: tools/crafty/target/debug/crafty check
+
+  fast:
+    # 草稿 PR 阶段只跑快检（策略/技能/文档/清单/只减清单/bundle/单元），不装 DSH 运行时与浏览器。
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - uses: pnpm/action-setup@v4
         with:
           version: 11.5.0
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24.16.0
           cache: pnpm
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+      - name: Fast gate
+        run: node tools/xtask.mjs ci --fast
 
+  e2e:
+    # ready PR 跑 27 个 e2e spec（项目比 crafty 默认更严：不靠 gate 标签；本仓库用户所有，无 merge queue）。
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+          cache: pnpm
       - name: Cache Playwright browser
         uses: actions/cache@v4
         with:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
       - name: Cache coherent DSH runtime
         id: dsh-cache
         uses: actions/cache@v4
         with:
           path: ${{ env.DSH_RUNTIME_PATH }}
           key: dsh-020rc2-before-2026-10-13t00-${{ runner.os }}-${{ runner.arch }}
-
       - name: Install coherent DSH runtime
         if: steps.dsh-cache.outputs.cache-hit != 'true'
         run: npm install --global --prefix "$DSH_RUNTIME_PATH" --before=2026-10-13T00:00:00Z @deepseek-ai/dsh@0.2.0-rc.2
-
       - name: Add DSH runtime to PATH
         run: echo "$DSH_RUNTIME_PATH/bin" >> "$GITHUB_PATH"
-
       - name: Verify DSH runtime
         run: dsh --version
-
       - name: Install dependencies
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: pnpm install --frozen-lockfile
-
       - name: Install Chromium headless shell
         run: pnpm exec playwright install --with-deps chromium-headless-shell
-
-      - name: Verify
-        run: pnpm verify
-
+      - name: End-to-end tests
+        run: node tools/xtask.mjs e2e
       - name: Upload E2E failure screenshots
         if: failure()
         uses: actions/upload-artifact@v4
@@ -109,3 +147,93 @@ jobs:
           path: e2e/fail-*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  heavy:
+    # 全量门禁（fast + e2e + perf/release/accept 等按路径决定）只在 main push 与手动 dispatch 跑；
+    # merge group 由 fast + e2e 覆盖，避免同一提交重复跑全量。
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+          cache: pnpm
+      - name: Cache Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Cache coherent DSH runtime
+        id: dsh-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DSH_RUNTIME_PATH }}
+          key: dsh-020rc2-before-2026-10-13t00-${{ runner.os }}-${{ runner.arch }}
+      - name: Install coherent DSH runtime
+        if: steps.dsh-cache.outputs.cache-hit != 'true'
+        run: npm install --global --prefix "$DSH_RUNTIME_PATH" --before=2026-10-13T00:00:00Z @deepseek-ai/dsh@0.2.0-rc.2
+      - name: Add DSH runtime to PATH
+        run: echo "$DSH_RUNTIME_PATH/bin" >> "$GITHUB_PATH"
+      - name: Verify DSH runtime
+        run: dsh --version
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium headless shell
+        run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - name: Full verify
+        run: pnpm verify
+
+  ci:
+    # 聚合检查：唯一必需 context（PR）。草稿 PR 不产生假绿；main push 由 heavy 负责。
+    needs: [pr-declarations, agents, fast, e2e]
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate the lanes
+        env:
+          EVENT: ${{ github.event_name }}
+          DECLARATIONS: ${{ needs.pr-declarations.result }}
+          AGENTS: ${{ needs.agents.result }}
+          FAST: ${{ needs.fast.result }}
+          E2E: ${{ needs.e2e.result }}
+          HEAVY: ${{ needs.heavy.result }}
+        run: |
+          fail=0
+          required="pr-declarations agents fast e2e"
+          for entry in "pr-declarations:$DECLARATIONS" "agents:$AGENTS" "fast:$FAST" "e2e:$E2E"; do
+            IFS=: read -r job result <<<"$entry"
+            case " $required " in
+              *" $job "*) ;;
+              *) continue ;;
+            esac
+            if [ "$result" = success ]; then continue; fi
+            echo "::error title=ci::$job did not pass ($result). Fix it, push, and do not re-run an unchanged commit."
+            fail=1
+          done
+          exit "$fail"
+
+  verify:
+    # 过渡期别名：旧 ruleset 仍要求 `verify`，直到属主把必需检查切到聚合 `ci`。只在 PR 事件存在。
+    needs: [ci]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror the aggregate ci
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+        run: |
+          if [ "$CI_RESULT" = "success" ]; then
+            echo "aggregate ci passed"
+            exit 0
+          fi
+          echo "::error title=verify::aggregate ci did not pass ($CI_RESULT)"
+          exit 1

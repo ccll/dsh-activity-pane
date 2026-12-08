@@ -1,0 +1,66 @@
+# crafty 生成的 GitHub issue 表单（baseline）。
+# 四段 marker（problem → acceptance → constraints → open-questions）与 Gitea 表单同序同字段；
+# name/title/labels/marker 是固定英文 token，字段文案用项目语言。
+name: Feature request
+description: dsh-activity-pane 应该能做到的事
+title: "[feature] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section problem -->
+        先搜索已有 issue 和 `docs/spec/product.md` 的非目标，避免重复或越界。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决什么问题
+      description: 描述场景与受阻之处，不要先给实现方案。
+      placeholder: 我在……的时候，需要……，但现在……
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section acceptance -->
+        请写一条可验证的完成条件。
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收条件
+      description: 一条可复现的通过条件。
+      placeholder: 运行 ... 得到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你设想的做法
+      description: 可选。用自己的话描述行为；不要粘贴别的产品的文档。
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 你试过的替代方案
+      description: 可选。现在怎么绕过这个问题？为什么不够用？
+  - type: textarea
+    id: scope
+    attributes:
+      label: 影响范围
+      description: 可选。涉及哪些模块、是否改变已有行为、是否需要迁移数据或配置。
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section constraints -->
+        兼容性、时间、依赖等边界写在这里。
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section open-questions -->
+        未决问题写在这里。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已搜索现有 issue，这不是重复请求。
+          required: true

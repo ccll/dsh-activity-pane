@@ -1,0 +1,77 @@
+# crafty 生成的 GitHub issue 表单（baseline）。
+# 四段 marker（problem → acceptance → constraints → open-questions）与 Gitea 表单同序同字段；
+# name/title/labels/marker 是固定英文 token，字段文案用项目语言。
+name: Bug report
+description: dsh-activity-pane 的行为不对（崩溃、错误结果、数据丢失）
+title: "[bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section problem -->
+        先搜索已有 issue，避免重复。安全问题不要在这里公开：按 `SECURITY.md` 的私密渠道上报。
+  - type: textarea
+    id: what
+    attributes:
+      label: 实际发生了什么
+      description: 期望行为与实际行为各一句。能附最小复现就附上。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 越短越好；能贴最小命令或最小输入就贴。
+      placeholder: |
+        1. ...
+        2. ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图、录屏或日志
+      description: 可见问题请附图或短视频；日志贴关键几行即可，并去掉私密内容和密钥。
+      render: shell
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section acceptance -->
+        请写一条可验证的完成条件（修好后看到什么）。
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收条件
+      description: 一条可复现的通过条件；没有就写“由维护者补充”。
+      placeholder: 修好后运行 ... 得到 ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本与操作系统
+      description: 写发布页或构建输出里的版本号；自己构建的写 commit。
+      placeholder: 1.4.0, Windows 11
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section constraints -->
+        兼容性、时间、依赖等边界写在这里。
+  - type: markdown
+    attributes:
+      value: |
+        <!-- crafty:section open-questions -->
+        未决问题由 owner/planner 回答；没有就写“无”。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已搜索现有 issue，没有重复。
+          required: true
+        - label: 这不是安全问题，且我已读过 SECURITY.md。
+          required: true

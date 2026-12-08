@@ -1,5 +1,5 @@
 // docs 检查：架构依赖表 ↔ 真实 import 图、宿主版本矩阵 ↔ 源码注释版本 token、
-// RFC 索引 ↔ RFC 文件、roadmap 结构与退役 ID。
+// ROADMAP 结构与退役 ID。
 import { join } from "node:path";
 import {
 	ROOT,
@@ -14,11 +14,9 @@ import {
 	walkFiles,
 } from "./util.mjs";
 
-const ARCH_PATH = "docs/architecture.md";
-const COMPAT_PATH = "docs/compatibility.md";
-const RFC_DIR = "docs/rfcs";
-const ROADMAP_PATH = "docs/roadmap.md";
-const RFC_STATUSES = new Set(["Draft", "Accepted", "Rejected", "Replaced"]);
+const ARCH_PATH = "docs/spec/architecture.md";
+const COMPAT_PATH = "docs/spec/areas/host-compat.md";
+const ROADMAP_PATH = "ROADMAP.md";
 
 /** 真实 import 图：src/*.mjs → 同目录相对依赖集合；同时返回悬空依赖问题。 */
 function realImportGraph() {
@@ -182,61 +180,6 @@ function checkCompatibility(rep) {
 	}
 }
 
-/** 读取 docs/rfcs 下的 RFC 文件（排除 README.md）。 */
-function rfcFiles() {
-	const dir = join(ROOT, RFC_DIR);
-	if (!isDir(dir)) return null;
-	return listDir(dir, (entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md");
-}
-
-function checkRfcIndex(rep) {
-	const files = rfcFiles();
-	if (files === null) {
-		rep.fail("docs/rfcs 索引", `${RFC_DIR} 不存在`);
-		return;
-	}
-	const readme = readText(join(ROOT, RFC_DIR, "README.md"));
-	if (readme === null) {
-		rep.fail("docs/rfcs 索引", `${RFC_DIR}/README.md 不存在`);
-		return;
-	}
-	const problems = [];
-	const rowFiles = new Map();
-	for (const cells of tableRows(readme)) {
-		const first = cells[0] ?? "";
-		const link = first.match(/\]\(([^)\s]+)\)/);
-		const target = link ? link[1].replace(/^\.\//, "") : null;
-		const status = (cells[2] ?? "").trim();
-		if (!target) {
-			problems.push(`表格行「${first}」缺少 RFC 链接`);
-			continue;
-		}
-		const basename = target.split("/").at(-1);
-		if (!files.includes(basename)) problems.push(`索引行 ${basename} 没有对应文件`);
-		if (rowFiles.has(basename)) problems.push(`${basename} 在索引中重复`);
-		if (!RFC_STATUSES.has(status)) problems.push(`${basename} 状态「${status}」非法`);
-		rowFiles.set(basename, status);
-	}
-	for (const file of files) {
-		if (!rowFiles.has(file)) problems.push(`文件 ${file} 未进索引`);
-	}
-	for (const [file, status] of rowFiles) {
-		if (!files.includes(file)) continue;
-		const text = readText(join(ROOT, RFC_DIR, file));
-		if (text === null) continue;
-		const declared = text.match(/^状态:\s*(\S+)/m);
-		if (!declared) problems.push(`${file} 缺少「状态:」行`);
-		else if (declared[1] !== status) problems.push(`${file} 状态 ${declared[1]} ≠ 索引 ${status}`);
-		const supersedes = text.match(/^取代:\s*(\d{4})\b/m);
-		if (supersedes) {
-			const target = files.find((name) => name.startsWith(`${supersedes[1]}-`));
-			if (!target) problems.push(`${file} 的 取代: ${supersedes[1]} 目标不存在`);
-		}
-	}
-	if (problems.length === 0) rep.ok("docs/rfcs 索引", `${files.length} 份 RFC 与索引一致`);
-	else rep.fail("docs/rfcs 索引", problems.slice(0, 8).join("；"));
-}
-
 function checkRoadmap(rep) {
 	const text = readText(join(ROOT, ROADMAP_PATH));
 	if (text === null) {
@@ -244,22 +187,32 @@ function checkRoadmap(rep) {
 		return;
 	}
 	const lines = text.split(/\r?\n/).map((line) => line.trim());
-	const required = ["## 愿景", "## 目标", "## 非目标", "## 里程碑"];
+	const required = [
+		"## 一句话愿景",
+		"## 现在在哪（已经能用的）",
+		"## 进行中（当前批次 / 里程碑）",
+		"## 下一步（模糊方向，够指导拆解即可）",
+		"## 暂缓 / 不做",
+		"## 判断顺序的依据",
+		"## 如何跟进",
+	];
 	const missing = required.filter((heading) => !lines.includes(heading));
-	if (missing.length === 0) rep.ok("docs/roadmap 结构", `四个章节标题齐备`);
+	if (missing.length === 0) rep.ok("docs/roadmap 结构", "ROADMAP 章节标题齐备");
 	else rep.fail("docs/roadmap 结构", `缺少标题：${missing.join(", ")}`);
+	if (/as of \d{4}-\d{2}-\d{2}/.test(text)) rep.ok("docs/roadmap as-of", "含 as of 日期");
+	else rep.fail("docs/roadmap as-of", "缺少 `as of YYYY-MM-DD` 日期");
 
 	const retired = new Set();
 	for (const match of text.matchAll(/\b(?:R-\d{2}-\d{3}|AC-\d{2}|M-\d{3})\b/g)) retired.add(match[0]);
-	if (retired.size === 0) rep.ok("docs/roadmap 退役 ID", "不含 R-/AC-/M- 旧编号 token");
+	if (retired.size === 0) rep.ok("docs/roadmap 退役 ID", "不含 AgentMap 遗留 R-NN-NNN/AC-NN/M-NNN token（R-NNNN 需求编号允许）");
 	else rep.fail("docs/roadmap 退役 ID", `出现退役 token：${[...retired].sort(byCodeUnit).slice(0, 10).join(", ")}`);
 }
 
 export function runDocs(rep) {
 	checkArchitecture(rep);
 	checkCompatibility(rep);
-	checkRfcIndex(rep);
 	checkRoadmap(rep);
+	// RFC 索引检查随 RFC 归档退役（ADR-0002）：决策索引由 crafty check 与 docs/spec/decisions/README.md 负责。
 }
 
 export { realImportGraph, parseDependencyTable, commentVersionTokens };

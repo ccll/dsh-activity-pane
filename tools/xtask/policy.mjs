@@ -13,28 +13,30 @@ import {
 const BRANCH_MAIN = "main";
 const MAX_TITLE_RUNES = 100;
 
-/** emoji + 中文类型 + (scope): 描述；scope 为小写字母数字连字符。 */
-const TITLE_RE = /^(\p{Extended_Pictographic}\uFE0F?) (功能|改进|修复|文档|测试|计划|维护|配置|重构|发布)\(([a-z0-9][a-z0-9-]*)\): (.+)$/u;
+/** Conventional Commits：英文 type(scope): 中文摘要；scope 为小写字母数字._/-；摘要须含中日韩字符。 */
+const TITLE_RE = /^([a-z][a-z0-9-]*)(?:\(([a-z0-9._/-]+)\))?!?: (.+)$/u;
+const CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/u;
 const EXCEPTION_PREFIXES = ["Merge ", "Revert ", "fixup! ", "squash! "];
-/** 认领提交：空提交 `claim: #N`（协议要求），豁免类型格式与正文三段。 */
-const CLAIM_RE = /^claim: #\d+$/;
 /** 分支命名：<claim|fix|feat|docs|perf|refactor>/<issue>-<slug>。 */
-const BRANCH_RE = /^(claim|fix|feat|docs|perf|refactor)\/\d+-[a-z0-9-]+$/;
+const BRANCH_RE = /^(claim|fix|feat|docs|perf|refactor)\/\d+-[a-z0-9-]+$|^chore\/[a-z0-9-]+$/;
 const REQUIRED_HEADINGS = ["原因", "影响", "取舍"];
 
 /** 单个提交信息的校验错误；合规返回 null。 */
 function validateMessage(text) {
 	const lines = text.split(/\r?\n/);
 	const title = (lines[0] ?? "").trim();
-	if (EXCEPTION_PREFIXES.some((prefix) => title.startsWith(prefix)) || CLAIM_RE.test(title)) {
+	if (EXCEPTION_PREFIXES.some((prefix) => title.startsWith(prefix))) {
 		return { exception: true, title };
 	}
 	const titleMatch = title.match(TITLE_RE);
 	if (!titleMatch) {
 		return {
 			title,
-			error: `标题不符合「emoji 中文类型(scope): 描述」（首行：${title || "空"}）`,
+			error: `标题须为 Conventional Commits「type(scope): 中文摘要」（首行：${title || "空"}）`,
 		};
+	}
+	if (!CJK_RE.test(titleMatch[3])) {
+		return { title, error: `摘要须为中文（含中日韩字符）：${title}` };
 	}
 	const runes = [...title].length;
 	if (runes > MAX_TITLE_RUNES) return { title, error: `标题 ${runes} 字符 > ${MAX_TITLE_RUNES}` };
@@ -186,7 +188,9 @@ function checkForbiddenPaths(rep) {
 	const newFiles = statusEntries()
 		.filter((entry) => entry.status.includes("A") || entry.status === "??")
 		.map((entry) => entry.path)
-		.filter((path) => !path.startsWith("docs/decisions/") && !path.startsWith("docs/archive/"));
+		.filter((path) => !path.startsWith("docs/decisions/") && !path.startsWith("docs/archive/")
+			&& !path.startsWith("docs/reference/archive/") && !path.startsWith("tools/crafty/")
+			&& path !== "tools/agent_headings.json");
 	const offendersByToken = [];
 	for (const path of newFiles) {
 		const absolute = join(ROOT, path);

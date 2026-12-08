@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 /** 全部 xtask 子命令名（skills 检查与 dispatcher 共用）。 */
 export const SUBCOMMANDS = [
 	"skills", "docs", "lists", "policy", "ratchet", "bundle",
-	"unit", "e2e", "accept", "perf", "release", "ci",
+	"unit", "e2e", "accept", "perf", "release", "licences", "ci",
 ];
 
 /** 仓库根：本文件位于 <root>/tools/xtask/。 */

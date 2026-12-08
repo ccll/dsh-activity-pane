@@ -8,6 +8,7 @@ import { runRatchet } from "./ratchet.mjs";
 import { runRelease } from "./release.mjs";
 import { runSkills } from "./skills.mjs";
 import { runAccept, runE2e, runPerf, runUnit } from "./tests.mjs";
+import { runLicences } from "./licences.mjs";
 import {
 	formatMs,
 	git,
@@ -75,6 +76,14 @@ export const GATES = [
 		what: "重建 client bundle 并与 Git index 逐字节比较（不落盘）",
 	},
 	{
+		name: "licences",
+		run: ["licences"],
+		globs: [],
+		always: true,
+		fast: true,
+		what: "依赖许可证门：pnpm licenses list --json，拒绝 copyleft（九类 always-mechanise）",
+	},
+	{
 		name: "unit",
 		run: ["unit"],
 		globs: [],
@@ -129,6 +138,7 @@ const RUNNERS = {
 	perf: runPerf,
 	release: runRelease,
 	accept: runAccept,
+	licences: runLicences,
 };
 
 /** 基线到 HEAD 的变更文件集合（含工作树未提交改动）；基线不可用返回 null。 */

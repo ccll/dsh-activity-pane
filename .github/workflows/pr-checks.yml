@@ -32,7 +32,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          case "$HEAD_REF" in chore/*) echo "chore 分支（框架/CI 维护）豁免认领查重"; exit 0;; esac
           issue=$(printf '%s' "$PR_BODY" | grep -oE '(Fixes|Refs) #[0-9]+' | head -1 | grep -oE '[0-9]+')
           if [ -z "$issue" ]; then echo "正文未写 \`Fixes #<issue>\` 或 \`Refs #<issue>\`。"; exit 1; fi
           lower=$(gh pr list --state open --limit 100 --json number,body \

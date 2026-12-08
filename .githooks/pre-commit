@@ -1,8 +1,33 @@
-#!/usr/bin/env bash
-set -euo pipefail
-export LC_ALL=C
-root="$(git rev-parse --show-toplevel)"
-for script in "$root"/.githooks/pre-commit.d/*.sh; do
-  [[ -e "$script" ]] || continue
-  "$script" "$@"
-done
+#!/bin/sh
+# crafty: pre-commit drift check. Advisory only — CI is the gate.
+# Install once: git config core.hooksPath .githooks
+set -u
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$repo_root" || exit 0
+
+# Checkout isolation: the primary checkout is read-only; authoring happens in a linked worktree.
+# The toolkit owns the verdict (config: .crafty.json `worktree.enabled`); a checkout without the
+# toolkit skips the guard instead of failing on an unrelated change.
+if [ -x tools/crafty/crafty ]; then
+  if ! tools/crafty/crafty worktree check --hook; then
+    echo ""
+    echo "the primary checkout is read-only: open a linked worktree and commit there"
+    echo "  tools/crafty/crafty worktree open --slug <slug>"
+    echo "or pass --allow-primary / set CRAFTY_ALLOW_PRIMARY=1 for a recorded emergency."
+    exit 1
+  fi
+fi
+
+# The toolkit is the two-line `tools/crafty/crafty` shim (it runs `cargo run --quiet -- check`).
+# A checkout without the toolkit skips the hook instead of failing on an unrelated change.
+if [ -x tools/crafty/crafty ]; then
+  if ! tools/crafty/crafty check --quiet; then
+    echo ""
+    echo "agent-framework drift above. Fix it, or commit with --no-verify if it is unrelated"
+    echo "to this change (CI runs the same check as a required gate)."
+    exit 1
+  fi
+fi
+
+exit 0

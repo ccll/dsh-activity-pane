@@ -1,3 +1,10 @@
+---
+status: current
+audience: contributors
+verified: 6cc8b2a4466ee63445e555eafc99a42f18d58480 2026-12-08
+source: docs/spec/areas/ui.md, src/core.mjs, src/client.mjs
+---
+
 # 档位、密度与几何
 
 三档显示是数据面与渲染面的唯一裁剪输入；几何常量分布在 `src/core.mjs`（可单测的边界）与 `src/client.mjs`（布局与样式）。

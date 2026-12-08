@@ -1,6 +1,11 @@
-# 宿主兼容
+# 宿主兼容契约（host-compat）
 
-兼容分支只保留在 `src/` 源码与端到端夹具中；支持代际、补丁点或 CI 宿主版本变化时同步更新本文件。
+> 适用路径: `src/client.mjs`、`src/core.mjs` 的宿主探测点与 `e2e/boot.mjs` 夹具；`src/host.mjs` 不按版本分支
+> Enforced by: `node tools/xtask.mjs docs`（矩阵 ↔ `src/**` 版本 token、CI pin 一致）+ `node tools/xtask.mjs ratchet`（补丁只减清单）
+> Status: current
+
+同一份 bundle 在两代宿主上工作。兼容分支只保留在 `src/` 源码与端到端夹具中；支持代际、补丁点或
+CI 宿主版本变化时同步更新本文件（**XD-06** 支持窗口声明并验证）。
 
 ## 宿主矩阵
 
@@ -29,8 +34,14 @@
 
 ## 回执
 
-- [0.2.0-rc.2 布局回执](docs/receipts/T-193-0.2.0-layout.md)
-- [0.2.2-rc.1 布局回执](docs/receipts/T-193-0.2.2-layout.md)
+- [0.2.0-rc.2 布局回执](docs/reference/receipts/2026-11-16-t193-020-layout.md)
+- [0.2.2-rc.1 布局回执](docs/reference/receipts/2026-11-16-t193-022-layout.md)
+
+## 不变量
+
+- **INV-1** 宿主版本矩阵与 `src/**` 注释中的版本 token、CI 宿主 pin 保持一致；矩阵增减同提交更新。 —— Enforced by: `node tools/xtask.mjs docs`
+- **INV-2** 每个兼容补丁一处一行登记在 `tools/ratchet/host-shims.txt`，只减不增；移除补丁同提交删行。 —— Enforced by: `node tools/xtask.mjs ratchet`
+- **INV-3** 同一份 bundle 在两代宿主上工作，差异只出现在客户端探测点与 e2e 夹具，宿主侧代码不按版本分支。 —— Enforced by: judgment（评审对照本文件与 `e2e/boot.mjs`）
 
 ## 更新规则
 

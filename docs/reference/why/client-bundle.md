@@ -1,3 +1,10 @@
+---
+status: current
+audience: contributors
+verified: 6cc8b2a4466ee63445e555eafc99a42f18d58480 2026-12-08
+source: docs/spec/areas/client-bundle.md, scripts/build-client.mjs
+---
+
 # client bundle 生成与字节一致性
 
 浏览器侧没有模块加载器：`src/core.mjs`、`src/navigation.mjs`、`src/client.mjs` 由构建脚本拼成单个 IIFE 形态的 bundle，发布物与门禁都以该产物的字节为准。

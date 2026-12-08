@@ -1,3 +1,10 @@
+---
+status: current
+audience: contributors
+verified: 6cc8b2a4466ee63445e555eafc99a42f18d58480 2026-12-08
+source: docs/spec/areas/jobs-roster.md, src/client.mjs, src/core.mjs
+---
+
 # 后台任务 roster 订阅
 
 后台任务只作标注与子卡呈现，不改变会话的活动归属、等待类别或提醒成立。数据面来自 shell 的 `jobs` 客户端服务，不在列表快照里。

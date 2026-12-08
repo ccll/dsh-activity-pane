@@ -1,6 +1,15 @@
-# 活动会话总览窗格架构
+# 架构与不变量（dsh-activity-pane）
 
-当前真相层：本文件描述插件与宿主 DSH 的现状。逐子系统实现细节见 `docs/design/`，宿主兼容承诺见 `docs/compatibility.md`。
+> Status: current
+> Enforced by: `node tools/xtask.mjs docs`（分层表 ↔ 真实 import；宿主矩阵在 `docs/spec/areas/host-compat.md`）
+
+本文件描述插件与宿主 DSH 的**契约现状**。逐子系统实现细节与理由见 `docs/reference/why/`，
+领域契约见 `docs/spec/areas/`，词汇见 `docs/spec/glossary.md`。
+
+## Domain
+
+插件是 DSH Web 的浏览器侧 UI 插件（domain: web-app），同时以 npm 包分发（次形态：library 面）。
+宿主侧是 cordis 插件；浏览器侧渲染单窗格，无自有路由树与应用壳层。
 
 ## 系统上下文
 
@@ -118,18 +127,18 @@ flowchart LR
 
 ## 宿主边界
 
-- 支持代际：0.2.0 与 0.2.2；版本矩阵见 `docs/compatibility.md`。
+- 支持代际：0.2.0 与 0.2.2；版本矩阵与补丁账见 `docs/spec/areas/host-compat.md`。
 - 两代宿主的主要差异入口：会话面（retain/`subagentAddress`/`sessionStatus`/`jobs.watchRows`/`remote.session` 取代旧门面）、布局面（`main` 槽容器、entry 根、`layout.panelInfo`）、移动壳层（header 结构、hero 页、壳层开关语义属性、壳层 frame、标签行命中带）。
-- 差异探测与补丁细节见 `docs/design/host-compat.md`。
-- 版本矩阵、已验证宿主与残余边界见 `docs/compatibility.md`。
+- 差异探测与补丁细节见 `docs/reference/why/host-compat.md`。
+- 版本矩阵、已验证宿主与残余边界见 `docs/spec/areas/host-compat.md`。
 
 ## 设计文档索引
 
 | 主题 | 文件 |
 |---|---|
-| 两代宿主差异与补丁 | `docs/design/host-compat.md` |
-| 断流恢复与懒回填 | `docs/design/resume.md` |
-| 档位、密度与几何 | `docs/design/density.md` |
-| 后台任务 roster 订阅 | `docs/design/jobs-roster.md` |
-| client bundle 生成与字节一致性 | `docs/design/client-bundle.md` |
-| ack/回合统计通道与持久化 | `docs/design/host-persistence.md` |
+| 两代宿主差异与补丁 | `docs/reference/why/host-compat.md` · 契约 `docs/spec/areas/host-compat.md` |
+| 断流恢复与懒回填 | `docs/reference/why/resume.md` · 契约 `docs/spec/areas/resume.md` |
+| 档位、密度与几何 | `docs/reference/why/density-tiers.md` · 契约 `docs/spec/areas/ui.md` |
+| 后台任务 roster 订阅 | `docs/reference/why/jobs-roster.md` · 契约 `docs/spec/areas/jobs-roster.md` |
+| client bundle 生成与字节一致性 | `docs/reference/why/client-bundle.md` · 契约 `docs/spec/areas/client-bundle.md` |
+| ack/回合统计通道与持久化 | `docs/reference/why/host-persistence.md` · 契约 `docs/spec/areas/host-persistence.md` |

@@ -1,6 +1,13 @@
+---
+status: current
+audience: contributors
+verified: 6cc8b2a4466ee63445e555eafc99a42f18d58480 2026-12-08
+source: docs/spec/areas/host-compat.md, src/client.mjs, e2e/boot.mjs
+---
+
 # 宿主兼容：0.2.0 与 0.2.2
 
-同一份 bundle 在两代宿主上工作。差异只出现在客户端探测点与 e2e 夹具，宿主侧代码不按版本分支。宿主版本矩阵与已验证范围见 `docs/compatibility.md`。
+同一份 bundle 在两代宿主上工作。差异只出现在客户端探测点与 e2e 夹具，宿主侧代码不按版本分支。宿主版本矩阵与已验证范围见 `docs/spec/areas/host-compat.md`。
 
 ## 版本面
 

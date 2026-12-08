@@ -1,3 +1,10 @@
+---
+status: current
+audience: contributors
+verified: 6cc8b2a4466ee63445e555eafc99a42f18d58480 2026-12-08
+source: docs/spec/areas/host-persistence.md, src/host.mjs
+---
+
 # ack / 回合统计通道与持久化
 
 宿主侧维护两份会话级记账：完成/错误登记（`acks`）与累计运行时长（`turn_stats`）。两者都以 `session/event` 为唯一事实来源，经 HTTP/SSE 下发，客户端只读消费。

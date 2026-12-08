@@ -1,6 +1,13 @@
+---
+status: current
+audience: contributors
+verified: 6cc8b2a4466ee63445e555eafc99a42f18d58480 2026-12-08
+source: docs/spec/areas/resume.md, src/client.mjs, src/host.mjs
+---
+
 # 断流恢复与懒回填
 
-浏览器侧的三条数据通道各有独立恢复路径；宿主侧用「事件是唯一事实来源」承担缺口自愈。通道清单与触发条件见 `docs/architecture.md`，本文只写实现级细节。
+浏览器侧的三条数据通道各有独立恢复路径；宿主侧用「事件是唯一事实来源」承担缺口自愈。通道清单与触发条件见 `docs/spec/architecture.md`，本文只写实现级细节。
 
 ## 失效形态
 

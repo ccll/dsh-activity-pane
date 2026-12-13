@@ -23,7 +23,7 @@ CI 宿主版本变化时同步更新本文件（**XD-06** 支持窗口声明并�
 | 会话引用代际 | `src/client.mjs:2679` | 0.2.0 起 retain/release 承载会话代际，旧的显式打开与释放调用已移出会话面。 |
 | 当前会话推导 | `src/core.mjs:1669` | 0.2.0 起列表不再携带 current，须以 retainedBy.mainView 引用计数推导。 |
 | 子代理目录读取 | `src/core.mjs:1699` | 0.2.0 起 subagentsByParent 移除，须改读列表投影 projectionsBySession。 |
-| 等待状态面 | `src/client.mjs:2982` | 0.2.0 起 sessionStatus 取代 pendingInteractions，等待类别取自统一快照。 |
+| 等待状态面 | `src/client.mjs` 的 `apply` 和 `installServiceSubscriptions` | 0.2.0 起等待类别取自 `sessionStatus` 快照。若 `uiSession` 有此字段，直接挂载。宿主将它作为独立子服务提供时，先注入 `uiSession.sessionStatus`，再在该上下文中订阅和读取快照。 |
 | 会话导航 | `src/client.mjs:5612` | 0.2.0 删除 sessions.open，导航改经 uiWorkspace.openSession。 |
 | 滚动条宽度 token | `src/client.mjs:173` | 0.2.0 起宿主 scrollbar-width token 收窄到 5px，须以 max() 保底避免手柄压住滚动条命中区。 |
 | 窄视口壳层开关避让 | `src/client.mjs:1742` | 0.2.2 起窄视口新增宿主浮动侧栏开关，开关落位须按可见命中盒避让。 |
@@ -36,6 +36,7 @@ CI 宿主版本变化时同步更新本文件（**XD-06** 支持窗口声明并�
 
 - [0.2.0-rc.2 布局回执](docs/reference/receipts/2026-11-16-t193-020-layout.md)
 - [0.2.2-rc.1 布局回执](docs/reference/receipts/2026-11-16-t193-022-layout.md)
+- [0.2 与 0.3 会话状态挂载验证](../../reference/receipts/2026-12-13-session-status.md)
 
 ## 不变量
 

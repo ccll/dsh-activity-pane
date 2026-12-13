@@ -3303,11 +3303,11 @@ function bindBackdropDismiss(backdrop, dismiss) {
 // 收敛由本通道兜底（同族失效的壳层侧补位）。
 
 const name = "dsh-activity-pane";
-// remote.session：会话 RPC（目录/日志分页）经 api-remotes 的点分命名空间注入
-// （cordis 代理对未注入属性直接抛错，父服务声明不代表子命名空间可用；仅声明
-// 子命名空间即可解析，无需再注入父面）。jobs/uiWorkspace：0.2.0 起后台任务
-// roster 与会话导航分别由 jobs 服务（dsh-api-job-controller client 半面）与
-// uiWorkspace.openSession（dsh-client-ui-workspace）承载。
+// Cordis 要求单独声明子服务。会话 RPC 直接注入 remote.session。
+// DSH 0.2 的 sessionStatus 是实例字段，不能将它列为必需服务。
+// DSH 0.3 将它拆成子服务，由 apply 在挂载前注入。
+// jobs 提供后台任务列表。
+// uiWorkspace.openSession 负责会话导航。
 const inject = ["sessions", "workspaces", "uiSession", "remote.session", "jobs", "uiWorkspace"];
 
 const CONVERSATION_SELECTOR = "#root [data-slot=\"main\"]";
@@ -4749,7 +4749,7 @@ function writeStoredDensity(value) {
 	} catch {}
 }
 
-function apply(ctx) {
+function mountPane(ctx) {
 	const previousCleanup = document[INSTANCE_KEY] ?? globalThis[INSTANCE_KEY];
 	if (typeof previousCleanup === "function") previousCleanup();
 	for (const node of document.querySelectorAll(
@@ -9116,6 +9116,11 @@ function apply(ctx) {
 	document[INSTANCE_KEY] = cleanup;
 	globalThis[INSTANCE_KEY] = cleanup;
 	return cleanup;
+}
+
+function apply(ctx) {
+	if ("sessionStatus" in ctx.uiSession) return mountPane(ctx);
+	ctx.inject(["uiSession.sessionStatus"], mountPane);
 }
 
 module.exports = { name, inject, apply };

@@ -4735,6 +4735,19 @@ assert.ok(
 	clientSource.includes('const inject = ["sessions", "workspaces", "uiSession", "remote.session", "jobs", "uiWorkspace"];'),
 	"sessions/workspaces/uiSession/remote.session/jobs/uiWorkspace 通过 client inject 注入，不依赖服务发现定时器（T-159 增 jobs/uiWorkspace）",
 );
+// 状态由独立子服务提供时，必须等它就绪后再挂载窗格。旧宿主只有实例字段。
+let clientPlugin;
+const loader = { load({ factory }) { clientPlugin = factory(); } };
+new Function("window", "document", bundle)({ __ModuleLoader__: loader }, {
+	querySelectorAll() { assert.fail("注入 uiSession.sessionStatus 前不得挂载窗格"); },
+});
+let pendingMount;
+clientPlugin.apply({
+	uiSession: {},
+	inject(services, mount) { pendingMount = { services, mount }; },
+});
+assert.deepEqual(pendingMount?.services, ["uiSession.sessionStatus"], "独立状态服务就绪后才能读取快照和订阅");
+assert.equal(typeof pendingMount.mount, "function", "子服务注入后应有窗格挂载回调");
 assert.ok(
 	bundle.includes("uiSession?.sessionStatus") && bundle.includes("pendingInteraction: kind"),
 	"dsh 0.2.0 等待行动经 uiSession.sessionStatus 统一状态快照回填行副本（pendingInteractions 已移除，T-159）",

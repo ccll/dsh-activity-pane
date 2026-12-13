@@ -38,6 +38,7 @@
 | [`guides/agent-runtime.md`](guides/agent-runtime.md) | agent 运行时：角色、runner/image、provider/model、secret 与验证（framework） |
 | [`receipts/2026-11-16-t193-020-layout.md`](receipts/2026-11-16-t193-020-layout.md) | 0.2.0-rc.2 布局回执（冻结） |
 | [`receipts/2026-11-16-t193-022-layout.md`](receipts/2026-11-16-t193-022-layout.md) | 0.2.2-rc.1 全局面板布局回执（冻结） |
+| [`receipts/2026-12-13-session-status.md`](receipts/2026-12-13-session-status.md) | 0.2 与 0.3 会话状态挂载验证（冻结） |
 
 ## Front matter 规则
 
